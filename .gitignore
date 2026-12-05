@@ -1,0 +1,4 @@
+node_modules/
+.DS_Store
+# local prompt notes, not part of the app
+NEXT-STEPS-PROMPT.md

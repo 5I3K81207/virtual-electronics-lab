@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Virtual Electrical Lab</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">Virtual Electrical Lab</div>
+    <select id="exampleSelect" class="wide" title="Load a ready-made experiment"></select>
+    <div class="group">
+      <button id="btnUndo" title="Undo (⌘Z)">Undo</button>
+      <button id="btnRedo" title="Redo (⇧⌘Z)">Redo</button>
+    </div>
+    <div class="group">
+      <button id="btnClear" title="Remove everything from the board">New</button>
+      <button id="btnLoad" title="Open a saved .json circuit">Open</button>
+      <button id="btnSave" title="Download this circuit as a .json file">Save</button>
+    </div>
+    <input type="file" id="fileInput" accept=".json,application/json" hidden />
+    <span class="spacer"></span>
+    <label class="inline" for="wireColor">Wire</label>
+    <select id="wireColor" title="Colour for new wires">
+      <option>red</option><option>black</option><option>blue</option><option>yellow</option>
+      <option>green</option><option>orange</option><option>white</option><option>grey</option>
+    </select>
+    <button id="btnPause" title="Pause / resume the simulation (Space)">Pause</button>
+    <button id="btnTheme" title="Switch light / dark theme">Theme</button>
+    <button id="btnHelp" title="How to use the bench">Help</button>
+  </header>
+
+  <main id="layout">
+    <aside id="palette">
+      <div class="search"><input id="partSearch" type="search" placeholder="Search parts" autocomplete="off" spellcheck="false" /></div>
+      <div id="partList"></div>
+    </aside>
+    <section id="workspace">
+      <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="zoomCtl" class="vgroup">
+        <button data-zoom="in" title="Zoom in">+</button><button data-zoom="out" title="Zoom out">−</button><button data-zoom="fit" title="Fit the board">Fit</button>
+      </div>
+      <div id="tooltip" hidden></div>
+    </section>
+    <aside id="props"></aside>
+    <div id="splitter" title="Drag to resize the board / instruments"></div>
+    <section id="instruments">
+      <div id="scope" class="card"></div>
+      <div id="sideInstruments">
+        <div id="fgen" class="card"></div>
+        <div id="psu" class="card"></div>
+        <div id="dmm" class="card"></div>
+      </div>
+    </section>
+  </main>
+  <footer id="status"></footer>
+
+  <dialog id="help">
+    <h2>Using the bench</h2>
+    <ol>
+      <li><b>Place a part.</b> Pick it in the list on the left (type to search), then click a hole. <kbd>R</kbd> rotates, <kbd>Esc</kbd> cancels.</li>
+      <li><b>Wire.</b> Click a hole or instrument jack, then a second one. Hover a hole to see what it connects to and its voltage.</li>
+      <li><b>Move and edit.</b> Drag a part. Click it to edit its values on the right. <kbd>Delete</kbd> removes the selection. Double-click switches, fuses and breakers to operate them; press and hold push buttons; scroll over knobs (potentiometers, variacs, sensors) to turn them.</li>
+      <li><b>Breadboard.</b> Holes a–e in a column are connected, as are f–j; the long rails run the full length. ICs straddle the centre channel.</li>
+      <li><b>Grounding.</b> The generator GND and the scope ground clips are tied to mains earth. Supplies and on-board sources float until you wire them: connect − (or COM, or N) to your circuit ground and earth it with the EARTH post.</li>
+      <li><b>Instruments.</b> Click a value to type it (4.7k, 10u, 2.5m…) or scroll over it. The scope has Autoset, cursors, measurements, coupling, trigger level/slope/mode, X-Y and CH1−CH2.</li>
+      <li><b>Multimeter.</b> V and Ω use the VΩ and COM jacks; current uses mA and COM, in series. Putting the ammeter across a source blows its fuse.</li>
+    </ol>
+    <p class="muted">Simulation: modified nodal analysis with Newton-Raphson and backward-Euler time steps. Every waveform comes from the circuit you built.</p>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+
+  <script type="module" src="src/ui/app.js"></script>
+</body>
+</html>

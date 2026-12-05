@@ -1,0 +1,11 @@
+{
+  "name": "virtual-electrical-lab",
+  "version": "2.0.0",
+  "description": "Browser electrical & electronics lab: breadboard, ~90 components, bench instruments, and a real circuit simulator (MNA + Newton-Raphson). Zero dependencies.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}

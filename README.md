@@ -1,0 +1,106 @@
+# Virtual Electrical Lab
+
+A browser-based electrical and electronics lab bench. You wire real-looking parts on a breadboard and measure the
+circuit with an oscilloscope, function generator, DC supply and multimeter. Every reading comes from a circuit
+simulator (modified nodal analysis with Newton-Raphson), so circuits behave the way you built them, mistakes included.
+
+There are no dependencies and no build step: plain ES modules in the browser.
+
+## Run it
+
+```bash
+npm start          # serves on http://localhost:5173
+npm test           # 58 checks against hand calculations
+```
+
+You need Node 18 or newer. Any static file server works too, because the app is just `index.html` plus `src/`.
+
+## The bench
+
+| Instrument | What it does |
+|---|---|
+| Oscilloscope (2 ch) | V/div, position, DC/AC/GND coupling, time/div, horizontal position, trigger source, slope, level and auto/normal/single modes, run/stop, Autoset, X-Y, CH1−CH2, time and voltage cursors, measurements (Vpp, average, RMS, frequency). 1 MΩ inputs, earthed ground clips. |
+| Function generator | Sine, square, triangle, ramp, pulse and DC. Frequency, amplitude, offset, duty, phase, High-Z/50 Ω load setting. 50 Ω output, earthed GND. |
+| DC power supply | 2 × 0–30 V with current limit (CV/CC indicators), independent or series-tracking (±V), plus fixed +5 V and ±15 V. Outputs float until you wire them. |
+| Multimeter | DC/AC volts (true RMS), DC/AC mA (0.1 Ω shunt, 400 mA fuse that blows), ohms (autorange), diode test and continuity. |
+
+## Components (86)
+
+| Category | Parts |
+|---|---|
+| Sources | Battery (with internal resistance), DC voltage source, DC current source (with compliance), AC source, three-phase star source, TTL clock |
+| Passive | Resistor, potentiometer, decade R/C/L boxes, ceramic and electrolytic capacitors, inductor, centre-tapped transformer (ideal), 2-winding transformer (coupled inductors: magnetising current, leakage, copper loss), variac |
+| Switches & protection | SPST, SPDT, DPDT, push button (NO/NC, momentary), relay (SPDT, 5/12/24 V coil), fuse, miniature circuit breaker (thermal + magnetic trip) |
+| Diodes | Si/Ge/Schottky diodes, Zener (2.7–15 V), LEDs (5 colours), bridge rectifier |
+| Transistors | NPN/PNP BJTs (with junction and diffusion capacitance), N/P JFETs, N/P MOSFETs (small-signal and power), IGBT, UJT |
+| Thyristors | SCR, TRIAC, DIAC |
+| Analog ICs | Op-amp (741, JFET-input), dual op-amp, comparator (open collector), 555 timer, 78xx / 79xx / 317-type regulators |
+| Digital ICs (TTL) | 74x00, 02, 04, 08, 10, 11, 14 (Schmitt), 20, 27, 32, 86 gates; 74x74 D and 74x76 JK flip-flops; 74x90 decade and 74x93 binary counters; 74x164 shift register; 74x47 / 74x48 7-segment decoders; 74x138 decoder; 74x151 multiplexer; 74x83 adder |
+| Sensors & opto | LDR, NTC thermistor, photodiode, phototransistor, optocoupler, solar cell, type-K thermocouple, strain gauge |
+| Output devices | Incandescent lamp (thermal inrush), active buzzer, 7-segment display (CC/CA), permanent-magnet DC motor (back-EMF, inertia, load torque) |
+| Meters | DC and AC (true RMS) panel voltmeters and ammeters, wattmeter (power, power factor), centre-zero galvanometer, earth link |
+
+Generic part types such as "741-type" are used throughout. There are no brand names.
+
+## Ready-made experiments
+
+Half-wave and bridge rectifiers, clippers, clamper, Zener regulator, CE amplifier, inverting and non-inverting
+op-amp amplifiers, NAND truth table, RC low-pass frequency response, 555 astable, 7805 regulator, MOSFET lamp switch,
+4-bit counter, Wheatstone bridge, and three-phase power by the two-wattmeter method.
+
+## Using it
+
+- **Place a part.** Pick it in the left panel (type to search, or press `/`), then click a hole. `R` rotates and `Esc` cancels.
+- **Wire.** Click a hole or instrument jack, then a second one. Hover any hole to see what it connects to and its voltage.
+- **Operate.** Double-click switches, fuses and breakers. Press and hold push buttons. Scroll over knobs: potentiometers, variacs, and the light or temperature of sensors.
+- **Edit.** Click a part to edit its values on the right. Values take engineering notation: `4.7k`, `100n`, `2u2`.
+- **Theme.** Light and dark themes follow your system; the Theme button overrides it.
+
+## Model limits (read these before trusting a number)
+
+- Backward-Euler integration slightly damps LC ringing. It is fine for lab-style RC, RL, rectifier and switching work.
+- BJTs use Ebers–Moll with constant junction capacitances and a forward transit time. There is no Early effect.
+- FETs are square-law (level-1) models with channel-length modulation. There is no gate capacitance.
+- Op-amps have single-pole gain-bandwidth, a slew-rate limit, and outputs that saturate 1.5 V from the rails. Offset and bias currents aren't modelled.
+- Digital chips have a one-time-step propagation delay and no fan-out limits. Floating TTL inputs read HIGH.
+- Thyristors, the DIAC and the UJT are behavioural: they latch on trigger and drop out below their holding or valley current.
+- Regulators have no current limit or thermal shutdown.
+- The centre-tapped transformer and the variac are ideal and pass DC. Use the 2-winding transformer for realistic behaviour.
+- The DC motor is a permanent-magnet machine. Induction motors and mains-side wiring aren't included.
+
+## Code map
+
+```
+src/sim/circuit.js    MNA matrix, Newton-Raphson, adaptive step retry
+src/sim/elements.js   device models (passives, sources, magnetics, motor, lamp, fuse, diodes, BJT, FET,
+                      thyristors, op-amp, regulator, 555, comparator, generic digital chip, meters)
+src/sim/models.js     device parameters
+src/sim/netlist.js    breadboard → circuit (strips, wires, instruments)
+src/board/geometry.js breadboard + jack layout and connectivity
+src/board/parts.js    part catalog: pins, properties, model build, SVG drawing, live monitors  ← add parts here
+src/ui/*              board view, scope, generator/supply/DMM panels, app shell
+src/examples.js       ready-made experiments
+test/engine.test.js   checks against hand calculations
+```
+
+### Adding a part
+
+Add one entry to `PARTS` in `src/board/parts.js` with:
+
+- `pins`: grid offsets
+- `props`: editable values
+- `build(c, nodes, props)`: adds elements to the circuit
+- `draw(part, props)`: returns SVG
+
+Optional fields:
+
+- `monitor(els, part)`: live readouts
+- `knob`: a property the mouse wheel turns
+- `dbl(props)`: double-click action
+- `momentary`: a property held true while the part is pressed
+
+Then add a test in `test/engine.test.js` that checks the part against a hand calculation.
+
+## License
+
+MIT
