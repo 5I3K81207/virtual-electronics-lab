@@ -1,10 +1,10 @@
 // 2-channel digital storage oscilloscope front panel + screen.
-import { h, stepper, nudger, toggleBtn, cycleBtn, segmented, krow, cardHeader } from './widgets.js';
+import { h, toggleBtn, segmented, knob, cardHeader } from './widgets.js';
 import { formatValue, seq125 } from '../sim/units.js';
 
 const VDIVS = seq125(1e-3, 100);
 const TDIVS = seq125(1e-7, 1);
-const DIV = 40, NX = 10, NY = 8, W = DIV * NX, H = DIV * NY;
+const DIV = 36, NX = 10, NY = 8, W = DIV * NX, H = DIV * NY;
 const COL = ['#f2d94e', '#4ed6f2'], MATH = '#c9a3ff', CURSOR = '#e5e7eb';
 const GRID = '#24262b', TICK = '#3a3d44';
 
@@ -19,44 +19,47 @@ export class Scope {
   }
 
   build(root) {
-    const S = this.S, R = [];
+    const S = this.S, T = S.trig, R = [];
     const keep = (w) => (R.push(w), w);
+    const blk = (head, ...body) => h('div', { class: 'blk' }, h('div', { class: 'blk-h' }, ...head), ...body);
     const chBlock = (k) => {
       const c = S.ch[k];
-      return h('div', { class: 'grp' },
-        h('div', { class: 'title' }, h('span', { class: 'sw', style: `background:${COL[k]}` }), `Channel ${k + 1}`),
-        h('div', { class: 'krow' }, keep(toggleBtn(`CH${k + 1}`, () => c.on, (v) => (c.on = v))),
-          keep(segmented([['DC', 'DC'], ['AC', 'AC'], ['GND', 'GND']], () => c.coupling, (v) => (c.coupling = v)))),
-        krow('V/div', keep(stepper(VDIVS, () => c.vdiv, (v) => (c.vdiv = v), (v) => formatValue(v, 'V')))),
-        krow('Position', keep(nudger(() => c.pos, (v) => (c.pos = Math.max(-4, Math.min(4, v))), () => 0.2, (v) => v.toFixed(1) + ' div'))));
+      return blk([keep(toggleBtn(`CH${k + 1}`, () => c.on, (v) => (c.on = v), COL[k])),
+        keep(segmented([['DC', 'DC'], ['AC', 'AC'], ['GND', 'GND']], () => c.coupling, (v) => (c.coupling = v)))],
+      h('div', { class: 'knobs' },
+        keep(knob({ label: 'Volts/div', list: VDIVS, get: () => c.vdiv, set: (v) => (c.vdiv = v), unit: 'V' })),
+        keep(knob({ label: 'Position', min: -4, max: 4, step: 0.1, def: 0, bipolar: true, get: () => c.pos, set: (v) => (c.pos = v), fmt: (v) => v.toFixed(1) + ' div' }))));
     };
-    const T = S.trig;
-    const DISPLAY = h('div', { class: 'grp' }, h('div', { class: 'title' }, 'Display'),
-      h('div', { class: 'seg' },
-        keep(toggleBtn('X-Y', () => S.xy, (v) => (S.xy = v))),
-        keep(toggleBtn('A−B', () => S.math, (v) => (S.math = v))),
-        keep(toggleBtn('Meas', () => S.measure, (v) => (S.measure = v)))),
-      krow('Cursors', keep(segmented([['off', 'Off'], ['time', 'T'], ['volt1', 'V1'], ['volt2', 'V2']], () => S.cursor, (v) => (S.cursor = v)))));
+    const vsrc = () => S.ch[T.src].vdiv;
     root.append(
-      h('div', {}, cardHeader('Oscilloscope',
-          keep(toggleBtn('Run', () => S.run, (v) => (S.run = v))),
-          h('button', { onclick: () => { S.run = true; T.mode = 'single'; this.armed = true; this.refresh(); } }, 'Single'),
+      h('div', { class: 'screen' }, cardHeader('Oscilloscope',
+          keep(toggleBtn('Run', () => S.run, (v) => (S.run = v), true)),
+          h('button', { onclick: () => { S.run = true; T.mode = 'single'; this.armed = true; this.refresh(); }, title: 'Capture one triggered sweep' }, 'Single'),
           h('button', { onclick: () => this.autoset(), title: 'Fit the signals on screen and trigger on them' }, 'Autoset')),
         this.canvas, this.meas),
-      h('div', { class: 'ctl' }, h('div', { class: 'col' },
-        chBlock(0),
-        h('div', { class: 'grp' }, h('div', { class: 'title' }, 'Horizontal'),
-          krow('Time/div', keep(stepper(TDIVS, () => S.tdiv, (v) => (S.tdiv = v), (v) => formatValue(v, 's')))),
-          krow('Position', keep(nudger(() => S.hpos, (v) => (S.hpos = Math.max(-5, Math.min(5, v))), () => 0.5, (v) => v.toFixed(1) + ' div')))),
-        DISPLAY), h('div', { class: 'col' }, chBlock(1),
-        h('div', { class: 'grp' }, h('div', { class: 'title' }, 'Trigger'),
-          krow('Source', keep(segmented([[0, 'CH1'], [1, 'CH2']], () => T.src, (v) => (T.src = v)))),
-          krow('Slope', keep(segmented([['rise', 'Rising'], ['fall', 'Falling']], () => T.slope, (v) => (T.slope = v)))),
-          krow('Mode', keep(segmented([['auto', 'Auto'], ['normal', 'Normal'], ['single', 'Single']], () => T.mode, (v) => { T.mode = v; this.armed = v === 'single'; }))),
-          krow('Level', h('div', { style: 'display:grid;grid-template-columns:1fr auto;gap:6px' },
-            keep(nudger(() => T.level, (v) => (T.level = v), () => S.ch[T.src].vdiv / 5, (v) => formatValue(v, 'V'))),
-            h('button', { title: 'Set the level to the middle of the signal', onclick: () => this.level50() }, '50%')))))));
+      h('div', { class: 'ctl' },
+        chBlock(0), chBlock(1),
+        blk([h('span', { class: 'blk-t' }, 'Horizontal')],
+          h('div', { class: 'knobs' },
+            keep(knob({ label: 'Time/div', list: TDIVS, get: () => S.tdiv, set: (v) => (S.tdiv = v), unit: 's' })),
+            keep(knob({ label: 'Position', min: -5, max: 5, step: 0.1, def: 0, bipolar: true, get: () => S.hpos, set: (v) => (S.hpos = v), fmt: (v) => v.toFixed(1) + ' div' })))),
+        blk([h('span', { class: 'blk-t' }, 'Trigger'),
+          keep(segmented([['auto', 'Auto', 'Free-runs when there is no trigger'], ['normal', 'Norm', 'Waits for a trigger'], ['single', 'Single', 'One sweep, then stop']], () => T.mode, (v) => { T.mode = v; this.armed = v === 'single'; }))],
+          h('div', { class: 'trig' },
+            keep(knob({ label: 'Level', min: () => -5 * vsrc(), max: () => 5 * vsrc(), step: () => vsrc() / 25, def: 0, bipolar: true, get: () => T.level, set: (v) => (T.level = v), unit: 'V', digits: 3 })),
+            h('div', { class: 'stack' },
+              keep(segmented([[0, 'CH1', 'Trigger on channel 1'], [1, 'CH2', 'Trigger on channel 2']], () => T.src, (v) => (T.src = v))),
+              keep(segmented([['rise', 'Rise ↑', 'Rising edge'], ['fall', 'Fall ↓', 'Falling edge']], () => T.slope, (v) => (T.slope = v))),
+              h('button', { title: 'Set the level to the middle of the signal', onclick: () => this.level50() }, 'Level 50%')))),
+        h('div', { class: 'blk wide' },
+          h('div', { class: 'seg', title: 'Display' },
+            keep(toggleBtn('X-Y', () => S.xy, (v) => (S.xy = v))),
+            keep(toggleBtn('A−B', () => S.math, (v) => (S.math = v))),
+            keep(toggleBtn('Measure', () => S.measure, (v) => (S.measure = v)))),
+          h('div', { class: 'curs' }, h('span', { class: 'blk-t' }, 'Cursors'),
+            keep(segmented([['off', 'Off'], ['time', 'T'], ['volt1', 'V1'], ['volt2', 'V2']], () => S.cursor, (v) => (S.cursor = v)))))));
     this.refreshers = R;
+    root.addEventListener('ctl', () => this.refresh());
   }
   refresh() { this.refreshers.forEach((r) => r.refresh && r.refresh()); }
 

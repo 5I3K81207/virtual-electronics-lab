@@ -18,12 +18,13 @@ export class BoardView {
     this.drawBoard();
     this.fit();
     this.bindEvents();
+    new ResizeObserver(() => this.resized()).observe(svg);
   }
 
   // ---------- static board ----------
   drawBoard() {
     const [x0, y0] = px(-1, -0.9), [x1, y1] = px(COLS, 17.9);
-    let s = `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="8" class="boardbody"/>`;
+    let s = `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${y1 - y0}" rx="14" class="boardbody"/>`;
     // centre channel
     const [, cy] = px(0, 8.5);
     s += `<rect x="${x0}" y="${cy - 6}" width="${x1 - x0}" height="12" class="channel"/>`;
@@ -45,9 +46,9 @@ export class BoardView {
       s += `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" rx="1.5" class="hole" data-hole="${h.name}"/>`;
     }
     // instrument jack panel
-    const jmax = Math.max(...JACKS.map((j) => j[3]));
-    const [jx0, jy0] = px(-0.5, JACK_Y - 2.3), [jx1, jy1] = px(jmax + 1.5, JACK_Y + 1.3);
-    s += `<rect x="${jx0}" y="${jy0}" width="${jx1 - jx0}" height="${jy1 - jy0}" rx="8" class="jackpanel"/>`;
+    const jmin = Math.min(...JACKS.map((j) => j[3])), jmax = Math.max(...JACKS.map((j) => j[3]));
+    const [jx0, jy0] = px(jmin - 1.5, JACK_Y - 2.3), [jx1, jy1] = px(jmax + 1.5, JACK_Y + 1.3);
+    s += `<rect x="${jx0}" y="${jy0}" width="${jx1 - jx0}" height="${jy1 - jy0}" rx="12" class="jackpanel"/>`;
     const groups = {};
     for (const [, , , gx, g] of JACKS) (groups[g] ||= []).push(gx);
     for (const [g, xs] of Object.entries(groups)) {
@@ -63,10 +64,22 @@ export class BoardView {
     this.lyBoard.innerHTML = s;
   }
 
+  // Fit the jack panel and breadboard into the area above the parts dock (bottomPad px). The view keeps the
+  // element's aspect ratio so screen↔board scaling is the same in x and y.
   fit() {
     const [x0, y0] = px(-1.5, JACK_Y - 3), [x1, y1] = px(COLS + 0.5, 18.5);
-    this.view = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    const W = this.svg.clientWidth || 1000, H = this.svg.clientHeight || 500;
+    const pad = Math.min(this.bottomPad || 0, H * 0.4), lp = Math.min(this.leftPad || 0, W * 0.6); // room for the dock and a docked window
+    const w = x1 - x0, h = y1 - y0, s = Math.max(w / Math.max(1, W - lp), h / Math.max(1, H - pad));
+    this.view = { x: x0 - lp * s - ((W - lp) * s - w) / 2, y: y0 - ((H - pad) * s - h) / 2, w: W * s, h: H * s };
+    this.autoFit = true;
     this.applyView();
+  }
+  insetChanged() { if (this.autoFit) this.fit(); }
+  resized() {
+    if (this.autoFit) return this.fit();
+    const W = this.svg.clientWidth, H = this.svg.clientHeight; if (!W || !H) return;
+    this.view.h = (this.view.w * H) / W; this.applyView();
   }
   applyView() {
     const v = this.view; this.svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
@@ -76,7 +89,7 @@ export class BoardView {
     const v = this.view;
     if (cx === undefined) { cx = v.x + v.w / 2; cy = v.y + v.h / 2; }
     v.x = cx - (cx - v.x) * f; v.y = cy - (cy - v.y) * f; v.w *= f; v.h *= f;
-    this.applyView();
+    this.autoFit = false; this.applyView();
   }
 
   // ---------- dynamic drawing ----------
@@ -186,7 +199,7 @@ export class BoardView {
       this.mouse = this.toSvg(e);
       if (this.pan) {
         const s = this.view.w / svg.clientWidth;
-        this.view.x = this.pan.vx - (e.clientX - this.pan.x) * s; this.view.y = this.pan.vy - (e.clientY - this.pan.y) * s; this.applyView(); return;
+        this.view.x = this.pan.vx - (e.clientX - this.pan.x) * s; this.view.y = this.pan.vy - (e.clientY - this.pan.y) * s; this.autoFit = false; this.applyView(); return;
       }
       if (this.drag) {
         const g = this.gridAt(this.mouse);
@@ -271,7 +284,7 @@ export class BoardView {
       }
       if (e.ctrlKey || e.metaKey) { const [cx, cy] = this.toSvg(e); this.zoom(Math.exp(e.deltaY * 0.01), cx, cy); return; }
       const s = this.view.w / svg.clientWidth;
-      this.view.x += e.deltaX * s; this.view.y += e.deltaY * s; this.applyView();
+      this.view.x += e.deltaX * s; this.view.y += e.deltaY * s; this.autoFit = false; this.applyView();
     }, { passive: false });
   }
   cancel() { this.pendingWire = null; this.app.stopPlacing(); this.renderOverlay(); }

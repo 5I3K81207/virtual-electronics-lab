@@ -11,22 +11,45 @@ Keep it dependency-free unless the user asks otherwise.
   Set `c.limited = true` when you clamp a junction voltage so the iteration continues.
 - `src/sim/netlist.js`: union-find over breadboard strips and jacks → nodes; builds part elements and instruments.
   Earthed jacks: FG−, CH1G, CH2G, EARTH. DC supply outputs float (realistic).
+- `src/board/geometry.js`: jacks are listed in `JACK_LIST` and shifted by `JACK_SHIFT` so the jack panel stays centred over the
+  breadboard; add jacks to the list and the centring follows.
 - `src/board/parts.js`: one entry per part: `pins` (grid offsets at rotation 0), `props`, `build(c, nodes, props)`,
   `draw(part, props)` returning SVG in local coordinates (pin 1 at origin, 1 grid unit = 20 px). Optional `els.live(props)`
   lets a property change apply without rebuilding (pots, switches). Optional `monitor(els, part)` returns `part.sim` for
   live readouts (~5×/s); `knob` names the range prop the mouse wheel turns; `dbl(props)` is the double-click action;
-  `momentary` names a bool prop held true while pressed. Draw with the shared helpers (`module`, `dip`, `to92`, `to220`,
-  `axial`, `readout`) so parts stay visually consistent. `cat` must be one of `CATEGORIES`.
+  `momentary` names a bool prop held true while pressed. `cat` must be one of `CATEGORIES`. Draw with the shared helpers (`module`, `dip`, `to92`, `to220`,
+  `axial`, `readout`) so parts stay visually consistent.
 - TTL chips are specs in `CHIPS` (parts.js) run by the generic `Digital` element: inputs read the previous step,
   `fn(I, S)` returns outputs by pin number, state `S` holds numbers only. Edges are ignored for 3 steps after power-up.
 - Behavioural devices with state (thyristors, relay, UJT, fuse, 555) change state in `accept()`, so the change applies
   from the next step; keep it that way rather than switching inside `stamp()`.
+- `src/ui/schematic.js`: `buildSchematic(state, inst)` turns the breadboard into a schematic SVG. It computes nets with its own
+  union-find (never call `net.nodeOfHole` here: it would add circuit nodes). Symbols live in `SYM` (two-terminal symbols are drawn
+  horizontally with pins at (0,0) and (60,0)); `symbolFor(type, p)` maps a part type to one, unknown types fall back to a labelled `box`.
+  A new part type should get a symbol there and a designator in `PREFIX`. Layout: columns by BFS from the sources, orthogonal routing
+  in the channels between columns, net-label tags for supply rails and pins it cannot reach.
+- `src/ui/circuit.js`: the floating "Circuit diagram" window (close / collapse / maximise, drag, resize, zoom and pan). While docked
+  at the left it sets `board.leftPad` and the workspace's `--inset` so the board, dock and zoom buttons centre on the free space.
 - `src/ui/app.js`: state, undo, simulation loop (time step from scope time/div and generator frequency, 10 ms frame budget).
 
 ## UI
 - Minimal, neutral theme with light/dark tokens in `css/style.css` (`:root` and `[data-theme="dark"]`). One accent colour.
-  All buttons, selects and inputs share `--h` height and `--r` radius; group related buttons with `.group`/`.seg`.
-  No new colours for chrome: reuse the tokens. Physical things (wires, LEDs, scope traces) keep their real colours.
+  All buttons, selects and inputs share `--h` height and `--r` radius (cards use `--r-card`, inner pills `--r-in`; motion uses `--ease`). Group action buttons with `.group`; choices use
+  `segmented()` (`.seg`: neutral track, raised pill for the selected option). On/off uses `toggleBtn(..., led)` with an
+  indicator dot. Don't use the accent for chrome: no blue borders, fills or focus rings (focus uses `--focus`); the accent is only
+  for board highlights. Physical things (wires, LEDs, scope traces) keep their real colours.
+- Continuous or stepped settings use `knob()` from `src/ui/widgets.js`: drag, wheel or arrow keys turn it, and the value under it can be typed
+  (typed values are exact, only clamped). Use `list` for 1-2-5 detents, `min/max/log/step` for continuous, and `inv` to map a typed
+  number back (e.g. % → fraction). Range props in parts get a knob in the inspector automatically; give them `fmt`
+  and, when the display differs from the stored value, `inv`. The multimeter function dial is `selector()`.
+- Controls fire a bubbling `ctl` event after a change, so a panel can refresh dependent controls (e.g. trigger level range).
+- Layout: instruments on top (in `.rack`: cards stretch to a shared top and bottom edge on wide screens), breadboard below.
+  The inspector (`#props`) floats over the board's top right while placing or editing; otherwise it is the experiment-notes pill
+  or hidden. Toolbar icons are inline SVG in `ICON` (app.js); run / pause / stop go through `setRun()`. Shortcuts live in the status bar,
+  generated in `bindTopbar` from `KEYS` so they read ⌘ on macOS and Ctrl elsewhere. Clear keeps the instruments; New loads 'Blank board'.
+  Parts are picked from a macOS-style dock floating at the bottom of the board (`buildDock` in app.js): one tile per entry in `GROUPS` (parts.js), with a line glyph
+  in `DOCK_GLYPHS`. Hovering a tile opens a stack (`#stack`, fixed over the page) listing the group's parts under their `cat`
+  sub-headings. A new group needs a glyph. `board.bottomPad` keeps `fit()` clear of the dock.
 
 ## Conventions
 - Device values in SI; props of kind `value` are strings like "4.7k" parsed by `units.js`.

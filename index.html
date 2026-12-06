@@ -11,14 +11,12 @@
     <div class="brand">Virtual Electrical Lab</div>
     <select id="exampleSelect" class="wide" title="Load a ready-made experiment"></select>
     <div class="group">
-      <button id="btnUndo" title="Undo (⌘Z)">Undo</button>
-      <button id="btnRedo" title="Redo (⇧⌘Z)">Redo</button>
-    </div>
-    <div class="group">
-      <button id="btnClear" title="Remove everything from the board">New</button>
+      <button id="btnNew" title="Start a new project: empty board and default instrument settings">New</button>
       <button id="btnLoad" title="Open a saved .json circuit">Open</button>
       <button id="btnSave" title="Download this circuit as a .json file">Save</button>
+      <button id="btnClear" title="Clear the current project: remove every part and wire (undo brings them back)">Clear</button>
     </div>
+    <button id="btnCircuit" class="withicon" title="Show the circuit diagram of the breadboard (C)"><svg viewBox="0 0 16 16"><path d="M1.5 8H4L5 5.5L6.5 10.5L8 5.5L9.5 10.5L10.5 8H14.5"/><path d="M1.5 3.5H14.5M1.5 12.5H14.5" class="thin"/></svg><span>Show circuit</span></button>
     <input type="file" id="fileInput" accept=".json,application/json" hidden />
     <span class="spacer"></span>
     <label class="inline" for="wireColor">Wire</label>
@@ -26,51 +24,82 @@
       <option>red</option><option>black</option><option>blue</option><option>yellow</option>
       <option>green</option><option>orange</option><option>white</option><option>grey</option>
     </select>
-    <button id="btnPause" title="Pause / resume the simulation (Space)">Pause</button>
-    <button id="btnTheme" title="Switch light / dark theme">Theme</button>
-    <button id="btnHelp" title="How to use the bench">Help</button>
+    <div class="toolbar">
+      <div class="group">
+        <button id="btnUndo" class="icon" title="Undo" aria-label="Undo"><svg viewBox="0 0 16 16"><path d="M6 3.5L3 6.5L6 9.5"/><path d="M3.5 6.5H10A3 3 0 0 1 10 12.5H7.5"/></svg></button>
+        <button id="btnRedo" class="icon" title="Redo" aria-label="Redo"><svg viewBox="0 0 16 16"><path d="M10 3.5L13 6.5L10 9.5"/><path d="M12.5 6.5H6A3 3 0 0 0 6 12.5H8.5"/></svg></button>
+      </div>
+      <div class="group">
+        <button id="btnRun" class="icon" title="Pause (Space)" aria-label="Pause"></button>
+        <button id="btnStop" class="icon" title="Stop and reset the simulation to t = 0" aria-label="Stop"><svg viewBox="0 0 16 16"><rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1.5" class="solid"/></svg></button>
+      </div>
+      <button id="btnTheme" class="icon" title="Switch light / dark theme" aria-label="Switch theme"></button>
+      <button id="btnHelp" class="icon" title="How to use the bench" aria-label="Help"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M6.2 6.4A1.85 1.85 0 1 1 8.9 8C8.35 8.3 8 8.7 8 9.3V9.6"/><circle cx="8" cy="11.6" r=".6" class="solid"/></svg></button>
+    </div>
   </header>
 
   <main id="layout">
-    <aside id="palette">
-      <div class="search"><input id="partSearch" type="search" placeholder="Search parts" autocomplete="off" spellcheck="false" /></div>
-      <div id="partList"></div>
-    </aside>
+    <section id="instruments">
+      <div class="rack">
+        <div id="scope" class="card"></div>
+        <div id="sideInstruments">
+          <div id="fgen" class="card"></div>
+          <div id="psu" class="card"></div>
+          <div id="dmm" class="card"></div>
+        </div>
+      </div>
+    </section>
+    <div id="splitter" title="Drag to resize the instruments / board"></div>
     <section id="workspace">
       <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
-      <div id="zoomCtl" class="vgroup">
+      <aside id="props" hidden></aside>
+      <div id="zoomCtl" class="group">
         <button data-zoom="in" title="Zoom in">+</button><button data-zoom="out" title="Zoom out">−</button><button data-zoom="fit" title="Fit the board">Fit</button>
       </div>
+      <section id="circuitWin" class="win" hidden aria-label="Circuit diagram">
+        <header class="win-h">
+          <div class="win-ctl">
+            <button class="wc" data-act="close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M3.2 3.2L6.8 6.8M6.8 3.2L3.2 6.8"/></svg></button>
+            <button class="wc" data-act="min" title="Collapse" aria-label="Collapse"><svg viewBox="0 0 10 10"><path d="M2.8 5H7.2"/></svg></button>
+            <button class="wc" data-act="max" title="Maximise" aria-label="Maximise"><svg viewBox="0 0 10 10"><path d="M3 6.2V3H6.2M7 3.8V7H3.8"/></svg></button>
+          </div>
+          <span class="win-t">Circuit diagram</span>
+          <span class="win-sub"></span>
+          <div class="group win-zoom"><button data-z="out" title="Zoom out">−</button><button data-z="fit" title="Fit the diagram">Fit</button><button data-z="in" title="Zoom in">+</button></div>
+        </header>
+        <div class="win-b"></div>
+      </section>
+      <nav id="dock" aria-label="Parts"></nav>
       <div id="tooltip" hidden></div>
     </section>
-    <aside id="props"></aside>
-    <div id="splitter" title="Drag to resize the board / instruments"></div>
-    <section id="instruments">
-      <div id="scope" class="card"></div>
-      <div id="sideInstruments">
-        <div id="fgen" class="card"></div>
-        <div id="psu" class="card"></div>
-        <div id="dmm" class="card"></div>
-      </div>
-    </section>
   </main>
-  <footer id="status"></footer>
+  <footer id="status">
+    <div id="statusInfo"></div>
+    <div class="keys" aria-label="Keyboard shortcuts">
+      <span><kbd>R</kbd> rotate</span><span><kbd>Del</kbd> delete</span><span><kbd>Esc</kbd> cancel</span>
+      <span><kbd>⌘Z</kbd> undo</span><span><kbd>⇧⌘Z</kbd> redo</span><span><kbd>Space</kbd> play / pause</span><span><kbd>/</kbd> search</span>
+    </div>
+  </footer>
 
   <dialog id="help">
     <h2>Using the bench</h2>
     <ol>
-      <li><b>Place a part.</b> Pick it in the list on the left (type to search), then click a hole. <kbd>R</kbd> rotates, <kbd>Esc</kbd> cancels.</li>
+      <li><b>Place a part.</b> Point at a group in the dock at the bottom of the board (or press <kbd>/</kbd> to search), pick a part, then click a hole. <kbd>R</kbd> rotates, <kbd>Esc</kbd> cancels.</li>
       <li><b>Wire.</b> Click a hole or instrument jack, then a second one. Hover a hole to see what it connects to and its voltage.</li>
-      <li><b>Move and edit.</b> Drag a part. Click it to edit its values on the right. <kbd>Delete</kbd> removes the selection. Double-click switches, fuses and breakers to operate them; press and hold push buttons; scroll over knobs (potentiometers, variacs, sensors) to turn them.</li>
+      <li><b>Move and edit.</b> Drag a part. Click it to edit its values in the inspector that opens at the top right of the board. <kbd>Delete</kbd> removes the selection. Double-click switches, fuses and breakers to operate them; press and hold push buttons; scroll over potentiometers, variacs and sensors on the board to adjust them.</li>
+      <li><b>Circuit diagram.</b> <b>Show circuit</b> (or <kbd>C</kbd>) opens a live schematic of what is on the breadboard, redrawn as you wire. Scroll to zoom, drag to pan, click a symbol to select that part. The dots at its top left close, collapse and maximise the window; drag its title bar to float it anywhere, or its corner to resize it.</li>
+      <li><b>Clear or start over.</b> <b>Clear</b> removes every part and wire but keeps the instrument settings; <b>New</b> also resets the instruments. Both can be undone. <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> saves, +<kbd>O</kbd> opens, +<kbd>Z</kbd> undoes (+<kbd>Y</kbd> or <kbd>Shift</kbd>+<kbd>Z</kbd> redoes).</li>
       <li><b>Breadboard.</b> Holes a–e in a column are connected, as are f–j; the long rails run the full length. ICs straddle the centre channel.</li>
       <li><b>Grounding.</b> The generator GND and the scope ground clips are tied to mains earth. Supplies and on-board sources float until you wire them: connect − (or COM, or N) to your circuit ground and earth it with the EARTH post.</li>
-      <li><b>Instruments.</b> Click a value to type it (4.7k, 10u, 2.5m…) or scroll over it. The scope has Autoset, cursors, measurements, coupling, trigger level/slope/mode, X-Y and CH1−CH2.</li>
+      <li><b>Knobs.</b> Drag a knob up or down, or scroll over it, to turn it (hold <kbd>Shift</kbd> for fine steps). Double-click it to reset. For an exact setting, click the value under it and type, e.g. 4.7k, 10u, 1.234 kHz.</li>
+      <li><b>Instruments.</b> Click an instrument's title to hide or show it; the bench resizes to fit. The scope has Autoset, cursors, measurements, coupling, trigger level, slope and mode, X-Y and CH1−CH2.</li>
       <li><b>Multimeter.</b> V and Ω use the VΩ and COM jacks; current uses mA and COM, in series. Putting the ammeter across a source blows its fuse.</li>
     </ol>
     <p class="muted">Simulation: modified nodal analysis with Newton-Raphson and backward-Euler time steps. Every waveform comes from the circuit you built.</p>
     <form method="dialog"><button>Close</button></form>
   </dialog>
 
+  <div id="stack" hidden></div>
   <script type="module" src="src/ui/app.js"></script>
 </body>
 </html>

@@ -2,8 +2,9 @@
 import { BoardView } from './board.js';
 import { Scope } from './scope.js';
 import { buildFG, buildPSU, buildDMM } from './panels.js';
-import { h } from './widgets.js';
-import { PARTS, CATEGORIES, defaultProps, resolveProps, pinLabels } from '../board/parts.js';
+import { CircuitWindow } from './circuit.js';
+import { h, knob } from './widgets.js';
+import { PARTS, GROUPS, defaultProps, resolveProps, pinLabels } from '../board/parts.js';
 import { buildCircuit, defaultInstruments } from '../sim/netlist.js';
 import { Recorder } from '../sim/recorder.js';
 import { EXAMPLES } from '../examples.js';
@@ -12,6 +13,32 @@ import { stripKey, JACK_BY_NAME, EARTHED } from '../board/geometry.js';
 import { formatValue } from '../sim/units.js';
 
 const STORE = 'virtual-lab-v1';
+// Keyboard labels follow the platform: ⌘ on macOS, Ctrl on Windows and Linux.
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const KEYS = MAC ? { undo: '⌘Z', redo: '⇧⌘Z', save: '⌘S', open: '⌘O', del: '⌫' } : { undo: 'Ctrl+Z', redo: 'Ctrl+Y', save: 'Ctrl+S', open: 'Ctrl+O', del: 'Del' };
+
+// Toolbar icons (16 × 16, stroked; class "solid" fills).
+const ICON = {
+  play: '<path d="M5.25 3.6V12.4L12.4 8Z" class="solid"/>',
+  pause: '<rect x="4.25" y="3.75" width="2.5" height="8.5" rx=".8" class="solid"/><rect x="9.25" y="3.75" width="2.5" height="8.5" rx=".8" class="solid"/>',
+  moon: '<path d="M13 9.6A5.3 5.3 0 1 1 6.4 3A4.3 4.3 0 0 0 13 9.6Z"/>',
+  sun: '<circle cx="8" cy="8" r="2.75"/><path d="M8 1.75V3M8 13V14.25M1.75 8H3M13 8H14.25M3.6 3.6L4.45 4.45M11.55 11.55L12.4 12.4M3.6 12.4L4.45 11.55M11.55 4.45L12.4 3.6"/>',
+  close: '<path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5"/>',
+  chev: '<path d="M6 4L10 8L6 12"/>',
+};
+const icon = (name) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 16 16'); s.innerHTML = ICON[name]; return s; };
+
+// Line glyphs for the dock tiles (32 × 32, stroked in the text colour).
+const DOCK_GLYPHS = {
+  'Sources & passives': '<path d="M3 16H9L11 11L14 21L17 11L20 21L23 11L25 16H29"/>',
+  'Switches & protection': '<path d="M3 20H9.5M10.5 19.4L21 12M22.5 20H29"/><circle cx="10" cy="20" r="1.6"/><circle cx="22" cy="20" r="1.6"/>',
+  'Semiconductors': '<path d="M3 16H11M11 9.5V22.5L21 16Z M21 9.5V22.5M21 16H29"/>',
+  'Integrated circuits': '<rect x="10" y="6" width="12" height="20" rx="1.5"/><path d="M14 6A2 2 0 0 0 18 6M6 10H10M6 14H10M6 18H10M6 22H10M22 10H26M22 14H26M22 18H26M22 22H26"/>',
+  'Sensors & outputs': '<circle cx="16" cy="13" r="7"/><path d="M13 13L16 16L19 13M13.5 20V25H18.5V20M14 27.5H18"/>',
+  'Meters': '<path d="M5 22A11 11 0 0 1 27 22M16 22L22 13M8.5 16.5L10 17.5M16 11V12.8M23.5 16.5L22 17.5"/><circle cx="16" cy="22" r="1.6"/>',
+  search: '<circle cx="14" cy="14" r="6.5"/><path d="M19 19L25.5 25.5"/>',
+  default: '<rect x="8" y="8" width="16" height="16" rx="3"/>',
+};
 const WIRE_COLORS = ['red', 'black', 'blue', 'yellow', 'green', 'orange', 'white', 'grey', 'cyan', 'purple'];
 const FRAME_BUDGET_MS = 10, MAX_STEPS = 6000;
 
@@ -30,7 +57,8 @@ class App {
     this.psu = buildPSU(document.getElementById('psu'), this);
     this.dmm = buildDMM(document.getElementById('dmm'), this);
     this.applyTheme(localStorage.getItem(STORE + '-theme'));
-    this.buildPalette(); this.bindTopbar(); this.bindKeys(); this.bindSplitter();
+    this.circuit = new CircuitWindow(this);
+    this.buildDock(); this.bindTopbar(); this.bindKeys(); this.bindSplitter();
     this.rebuild(); this.board.render(); this.renderProps();
     this.lastFrame = performance.now(); this.lastSlow = 0; this.simRate = 0;
     requestAnimationFrame((t) => this.frame(t));
@@ -55,7 +83,7 @@ class App {
   applyExample(name, rebuild = true) {
     const ex = exampleState(name);
     if (rebuild) this.pushUndo();
-    this.state = ex.state; this.note = ex.note;
+    this.state = ex.state; this.note = ex.note; this.noteOpen = false;
     // keep the same instrument objects (panels hold references) but overwrite their values
     const fresh = ex.inst;
     if (this.inst) {
@@ -79,7 +107,7 @@ class App {
   undo() { if (!this.undoStack.length) return; this.redoStack.push(JSON.stringify(this.state)); this.state = JSON.parse(this.undoStack.pop()); this.sel = null; this.afterChange(); }
   redo() { if (!this.redoStack.length) return; this.undoStack.push(JSON.stringify(this.state)); this.state = JSON.parse(this.redoStack.pop()); this.sel = null; this.afterChange(); }
   afterChange(refreshPanels = false) {
-    this.rebuild(); this.board.render(); this.renderProps(); this.save();
+    this.rebuild(); this.board.render(); this.renderProps(); this.save(); this.circuit?.update();
     if (refreshPanels) { this.scope.refresh(); this.fg.refresh(); this.psu.refresh(); this.dmm.refresh(); }
   }
 
@@ -121,7 +149,7 @@ class App {
     this.board.renderParts(); this.save();
     if (this.sel?.id === part.id) { if (PARTS[part.type].props.find((q) => q.key === key)?.kind === 'range') this.syncPropInputs(part); else this.renderProps(); }
   }
-  select(sel) { this.sel = sel; this.board.render(); this.renderProps(); }
+  select(sel) { this.sel = sel; this.board.render(); this.renderProps(); this.circuit?.mark(); }
   startPlacing(type) { this.placing = { type, rot: 0, props: defaultProps(type) }; this.sel = null; this.board.pendingWire = null; this.renderPalette(); this.renderProps(); }
   stopPlacing() { if (!this.placing) return; this.placing = null; this.renderPalette(); }
 
@@ -172,12 +200,12 @@ class App {
     }
     if (persist) { this.save(); if (this.sel) this.renderProps(); }
     if (dirty) this.board.renderParts();
-    this.updatePinVoltages();
+    this.updatePinVoltages(); this.circuit.update();
     const c = this.net.circuit;
     const bad = this.invalid.size ? `<span class="bad">${this.invalid.size} part(s) off the board</span>` : '';
     const fail = c.stats.failures ? `<span class="bad">convergence retries: ${c.stats.failures}</span>` : '';
-    document.getElementById('status').innerHTML =
-      `<span>${this.paused ? 'Paused' : 'Running'} · t = ${formatValue(c.t, 's')}</span><span>Speed ${formatValue(this.simRate, 's', 2)}/s</span>
+    document.getElementById('statusInfo').innerHTML =
+      `<span>${this.stopped ? 'Stopped' : this.paused ? 'Paused' : 'Running'} · t = ${formatValue(c.t, 's')}</span><span>Speed ${formatValue(this.simRate, 's', 2)}/s</span>
        <span>Step ${formatValue(this.chooseDt(), 's', 2)}</span><span>${this.state.parts.length} parts · ${this.state.wires.length} wires · ${c.size} unknowns</span>${bad}${fail}`;
   }
 
@@ -210,66 +238,153 @@ class App {
   applyTheme(theme) {
     const dark = theme ? theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    const b = document.getElementById('btnTheme');
+    if (b) { b.replaceChildren(icon(dark ? 'sun' : 'moon')); b.title = dark ? 'Switch to the light theme' : 'Switch to the dark theme'; }
   }
 
   // ---------- side panels ----------
-  buildPalette() {
-    const list = document.getElementById('partList'), search = document.getElementById('partSearch');
-    const closed = new Set(JSON.parse(localStorage.getItem(STORE + '-closed') || '[]'));
-    this.palBtns = {};
+  // ---------- parts dock ----------
+  // A dock at the bottom of the board: one tile per group. Hovering magnifies the tiles and opens a stack above
+  // the tile listing that group's parts under type sub-headings. The search tile (or "/") searches every part.
+  buildDock() {
+    const dock = document.getElementById('dock'), stack = document.getElementById('stack');
     const byCat = {};
     for (const [type, def] of Object.entries(PARTS)) (byCat[def.cat] ||= []).push([type, def]);
-    const cats = [...CATEGORIES, ...Object.keys(byCat).filter((c) => !CATEGORIES.includes(c))].filter((c) => byCat[c]);
-    const sections = cats.map((cat) => {
-      const rows = byCat[cat].map(([type, def]) => {
-        const b = h('button', { class: 'part-row', title: def.info || def.name, onclick: () => (this.placing?.type === type ? this.stopPlacing() : this.startPlacing(type)) }, def.name);
-        b.dataset.search = (def.name + ' ' + cat + ' ' + type).toLowerCase();
-        this.palBtns[type] = b; return b;
-      });
-      const count = h('span', { class: 'count' }, String(rows.length));
-      const head = h('button', { class: 'cat-h', onclick: () => {
-        sec.classList.toggle('closed');
-        sec.classList.contains('closed') ? closed.add(cat) : closed.delete(cat);
-        localStorage.setItem(STORE + '-closed', JSON.stringify([...closed]));
-      } }, h('svg', { class: 'chev', viewBox: '0 0 8 8' }), cat, count);
-      head.querySelector('svg').innerHTML = '<path d="M1 2.5 L4 5.5 L7 2.5" stroke="currentColor" stroke-width="1.4" fill="none"/>';
-      const sec = h('div', { class: 'cat' + (closed.has(cat) ? ' closed' : '') }, head, h('div', { class: 'cat-b' }, ...rows));
-      sec.rows = rows; sec.count = count; sec.cat = cat;
-      return sec;
-    });
-    const empty = h('div', { class: 'empty', hidden: '' }, 'No matching parts.');
-    list.replaceChildren(...sections, empty);
-    const filter = () => {
-      const q = search.value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
-      let any = false;
-      for (const sec of sections) {
-        let n = 0;
-        for (const r of sec.rows) { const ok = words.every((w) => r.dataset.search.includes(w)); r.hidden = !ok; n += ok; }
-        sec.hidden = n === 0; sec.count.textContent = String(n); any ||= n > 0;
-        sec.classList.toggle('closed', q ? false : closed.has(sec.cat));
-      }
-      empty.hidden = any;
+    for (const c in byCat) byCat[c].sort((a, b) => a[1].name.localeCompare(b[1].name, undefined, { numeric: true }));
+    const known = GROUPS.flatMap((g) => g[1]);
+    const groups = [...GROUPS, ...Object.keys(byCat).filter((c) => !known.includes(c)).map((c) => [c, [c]])];
+    this.groupOf = {};
+    for (const [title, cats] of groups) for (const c of cats) for (const [t] of byCat[c] || []) this.groupOf[t] = title;
+
+    const tile = (key, title, glyph) => {
+      const b = h('button', { class: 'dock-i', 'aria-label': title, 'data-key': key }, h('span', { class: 'tile' }), h('span', { class: 'dock-tip' }, title));
+      b.querySelector('.tile').innerHTML = `<svg viewBox="0 0 32 32">${glyph}</svg>`;
+      return b;
     };
-    search.addEventListener('input', filter);
+    const icons = groups.map(([title]) => tile(title, title, DOCK_GLYPHS[title] || DOCK_GLYPHS.default));
+    const searchIcon = tile('search', 'Search parts  /', DOCK_GLYPHS.search);
+    dock.replaceChildren(...icons, h('span', { class: 'dock-sep' }), searchIcon);
+    const all = [...icons, searchIcon];
+    this.dockIcons = icons;
+
+    // stack contents
+    const row = (type, def) => {
+      const b = h('button', { class: 'part-row' + (this.placing?.type === type ? ' on' : ''), title: def.info || def.name, 'data-type': type, onclick: () => {
+        this.placing?.type === type ? this.stopPlacing() : this.startPlacing(type);
+        close(true);
+      } }, def.name);
+      return b;
+    };
+    const cols = (el) => { // 1–3 columns of about 11 lines each
+      const lines = el.querySelectorAll('.part-row, .sub-h').length, n = Math.max(1, Math.min(3, Math.ceil(lines / 11)));
+      el.style.columnCount = n; el.style.width = n * 206 + 'px'; return el;
+    };
+    const section = (cat, list, showHead) => h('div', { class: 'sub' }, showHead ? h('div', { class: 'sub-h' }, cat) : null, ...list.map(([t, d]) => row(t, d)));
+    const groupBody = (title) => {
+      const cats = groups.find((g) => g[0] === title)[1].filter((c) => byCat[c]);
+      const n = cats.reduce((k, c) => k + byCat[c].length, 0);
+      return [h('div', { class: 'stack-h' }, h('span', {}, title), h('span', { class: 'count' }, String(n))),
+        cols(h('div', { class: 'stack-b' }, ...cats.map((c) => section(c, byCat[c], cats.length > 1))))];
+    };
+    const search = h('input', { id: 'partSearch', type: 'search', placeholder: 'Search parts', autocomplete: 'off', spellcheck: 'false' });
+    const results = h('div', { class: 'stack-b' });
+    const runSearch = () => {
+      const words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const secs = [];
+      for (const [title, cats] of groups) for (const c of cats) {
+        const hits = (byCat[c] || []).filter(([t, d]) => words.every((w) => (d.name + ' ' + c + ' ' + title + ' ' + t).toLowerCase().includes(w)));
+        if (hits.length) secs.push(section(c, hits, true));
+      }
+      results.replaceChildren(...(secs.length ? secs : [h('div', { class: 'empty' }, 'No matching parts.')]));
+      cols(results); results.style.width = Math.max(412, parseFloat(results.style.width)) + 'px';
+      if (openKey === 'search') place(searchIcon);
+    };
+    search.addEventListener('input', runSearch);
     search.addEventListener('keydown', (e) => {
       e.stopPropagation();
-      if (e.key === 'Escape') { search.value = ''; filter(); search.blur(); }
-      if (e.key === 'Enter') { const first = Object.values(this.palBtns).find((b) => !b.hidden && !b.closest('.cat').hidden); first?.click(); }
+      if (e.key === 'Escape') { search.value = ''; close(true); }
+      if (e.key === 'Enter') results.querySelector('.part-row')?.click();
     });
-  }
-  renderPalette() { for (const [t, b] of Object.entries(this.palBtns)) b.classList.toggle('on', this.placing?.type === t); }
 
+    // open / close
+    let openKey = null, openT = 0, closeT = 0;
+    const place = (icon) => { // the stack floats above the dock over the whole page, like a macOS stack
+      const ir = icon.getBoundingClientRect(), top = dock.getBoundingClientRect().top;
+      stack.style.maxHeight = Math.max(160, top - 60) + 'px';
+      const sw = stack.offsetWidth, cx = ir.left + ir.width / 2;
+      const left = Math.max(8, Math.min(window.innerWidth - sw - 8, cx - sw / 2));
+      stack.style.left = left + 'px'; stack.style.setProperty('--arrow', cx - left + 'px');
+      stack.style.bottom = window.innerHeight - top + 10 + 'px';
+    };
+    const open = (key) => {
+      clearTimeout(closeT); clearTimeout(openT);
+      if (openKey === key) return;
+      openKey = key;
+      if (key === 'search') { stack.replaceChildren(h('div', { class: 'stack-h' }, search), results); runSearch(); }
+      else stack.replaceChildren(...groupBody(key));
+      stack.className = key === 'search' ? 'search' : '';
+      stack.hidden = false;
+      all.forEach((i) => i.classList.toggle('open', i.dataset.key === key));
+      place(all.find((i) => i.dataset.key === key));
+      if (key === 'search') search.focus();
+    };
+    const close = (now) => {
+      clearTimeout(openT); clearTimeout(closeT);
+      const doIt = () => { openKey = null; stack.hidden = true; all.forEach((i) => i.classList.remove('open')); };
+      if (now) doIt(); else closeT = setTimeout(() => { if (openKey === 'search' && document.activeElement === search && search.value) return; doIt(); }, 320);
+    };
+    this.openSearch = () => { open('search'); search.select(); };
+
+    for (const i of all) {
+      i.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(openT); openT = setTimeout(() => open(i.dataset.key), openKey ? 0 : 110); });
+      i.addEventListener('pointerleave', () => clearTimeout(openT));
+      i.addEventListener('click', () => (openKey === i.dataset.key && i.dataset.key !== 'search' ? close(true) : open(i.dataset.key)));
+    }
+    for (const el of [dock, stack]) {
+      el.addEventListener('pointerenter', () => clearTimeout(closeT));
+      el.addEventListener('pointerleave', () => close());
+    }
+    document.addEventListener('pointerdown', (e) => { if (openKey && !stack.contains(e.target) && !dock.contains(e.target)) close(true); });
+
+    // magnification: tiles grow with closeness to the pointer, measured against their resting positions
+    const BASE = 40, GROW = 0.5, REACH = 110;
+    let rest = null;
+    dock.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
+      if (!rest) rest = all.map((i) => { const r = i.getBoundingClientRect(); return r.left + r.width / 2; });
+      all.forEach((i, k) => {
+        const d = Math.abs(e.clientX - rest[k]) / REACH;
+        const sc = 1 + GROW * (d < 1 ? Math.cos((d * Math.PI) / 2) ** 2 : 0);
+        i.style.setProperty('--sz', (BASE * sc).toFixed(1) + 'px');
+      });
+    });
+    dock.addEventListener('pointerleave', () => { rest = null; all.forEach((i) => i.style.removeProperty('--sz')); });
+
+    this.board.bottomPad = 78;
+    this.board.fit();
+  }
+  renderPalette() {
+    const g = this.placing && this.groupOf[this.placing.type];
+    (this.dockIcons || []).forEach((i) => i.classList.toggle('active', i.dataset.key === g));
+    document.querySelectorAll('#stack .part-row').forEach((b) => b.classList.toggle('on', b.dataset.type === this.placing?.type));
+  }
+
+  // Inspector: floats at the top right of the board while placing or editing. With nothing selected it shrinks to an
+  // "About this experiment" pill (only when the loaded experiment has notes).
   renderProps() {
-    const el = document.getElementById('props'); el.innerHTML = ''; this.pinSpans = null;
+    const el = document.getElementById('props'); el.innerHTML = ''; this.pinSpans = null; this.propKnobs = [];
+    el.hidden = false; el.className = '';
+    const head = (title, onClose) => h('div', { class: 'insp-h' }, h('h3', {}, title),
+      h('button', { class: 'icon flat', title: 'Close (Esc)', 'aria-label': 'Close', onclick: onClose }, icon('close')));
     if (this.placing) {
       const def = PARTS[this.placing.type];
-      el.append(h('h3', {}, def.name), h('p', { class: 'info' }, 'Click a hole to drop it — the first lead goes where you click. R rotates, Esc cancels.'), def.info ? h('p', { class: 'info' }, def.info) : null);
+      el.append(head(def.name, () => { this.stopPlacing(); this.renderProps(); }), h('p', { class: 'info' }, 'Click a hole to drop it — the first lead goes where you click. R rotates, Esc cancels.'), def.info ? h('p', { class: 'info' }, def.info) : null);
       return;
     }
     if (this.sel?.kind === 'part') {
       const part = this.state.parts.find((p) => p.id === this.sel.id); if (!part) return;
       const def = PARTS[part.type];
-      el.append(h('h3', {}, def.name));
+      el.append(head(def.name, () => this.select(null)));
       if (def.info) el.append(h('p', { class: 'info' }, def.info));
       const pins = this.net.partEls[part.id];
       for (const pr of def.props) {
@@ -278,7 +393,11 @@ class App {
         const cur = part.props[pr.key] ?? pr.def;
         if (pr.kind === 'select') { input = h('select', { onchange: () => { this.pushUndo(); this.setProp(part, pr.key, input.value); } }, ...pr.options.map((o) => h('option', o === cur ? { selected: '' } : {}, o))); }
         else if (pr.kind === 'range') {
-          input = h('input', { type: 'range', min: pr.min ?? 0, max: pr.max ?? 1, step: pr.step ?? 0.005, value: cur, oninput: () => this.setProp(part, pr.key, Number(input.value)) });
+          const k = knob({ label: pr.label, min: pr.min ?? 0, max: pr.max ?? 1, step: pr.step ?? 0.005, def: pr.def, fmt: pr.fmt || ((v) => String(v)), inv: pr.inv,
+            get: () => Number(part.props[pr.key] ?? pr.def), set: (v) => this.setProp(part, pr.key, v) });
+          k.classList.add('row'); this.propKnobs.push(k);
+          el.append(h('div', { class: 'field' }, k));
+          continue;
         } else if (pr.kind === 'bool') {
           input = h('input', { type: 'checkbox', onchange: () => { this.pushUndo(); this.setProp(part, pr.key, input.checked); } }); input.checked = !!cur;
           input.dataset.key = pr.key;
@@ -293,7 +412,7 @@ class App {
             } });
         }
         input.dataset.key = pr.key;
-        const right = pr.kind === 'range' ? h('span', { class: 'rangeval' }, (pr.fmt || ((v) => v))(Number(cur))) : pr.unit ? h('span', {}, pr.unit) : null;
+        const right = pr.unit ? h('span', {}, pr.unit) : null;
         el.append(h('div', { class: 'field' }, h('label', {}, h('span', {}, pr.label), right), input));
       }
       if (pins) {
@@ -310,27 +429,32 @@ class App {
       const w = this.state.wires.find((x) => x.id === this.sel.id); if (!w) return;
       const sel = h('select', { onchange: () => { this.pushUndo(); w.color = sel.value; this.afterChange(); } },
         ...WIRE_COLORS.map((c) => h('option', c === w.color ? { selected: '' } : {}, c)));
-      el.append(h('h3', {}, 'Wire'), h('p', { class: 'info' }, `${w.a} ↔ ${w.b}`), h('div', { class: 'field' }, h('label', {}, h('span', {}, 'Colour')), sel),
+      el.append(head('Wire', () => this.select(null)), h('p', { class: 'info' }, `${w.a} ↔ ${w.b}`), h('div', { class: 'field' }, h('label', {}, h('span', {}, 'Colour')), sel),
         h('div', { class: 'actions' }, h('span'), h('button', { class: 'danger', onclick: () => this.deleteSelected() }, 'Delete')));
       return;
     }
-    el.append(h('h3', {}, 'Bench'), this.note ? h('div', { class: 'note' }, this.note) : null,
-      h('p', { class: 'info' }, 'Pick a part on the left, or click one on the board to edit it. Hover any hole to see what it connects to and its voltage.'),
-      h('div', { class: 'sect' }, 'Shortcuts'),
-      h('div', { class: 'pins' }, ...[['R', 'rotate'], ['Delete', 'remove'], ['Esc', 'cancel'], ['⌘Z', 'undo'], ['⇧⌘Z', 'redo'], ['Space', 'pause'], ['/', 'search parts']].flatMap(([k, v]) => [h('span', {}, k), h('span', {}, v)])));
+    if (!this.note) { el.hidden = true; return; }
+    el.className = 'pill' + (this.noteOpen ? ' open' : '');
+    el.append(h('button', { class: 'note-t', 'aria-expanded': String(!!this.noteOpen), onclick: () => { this.noteOpen = !this.noteOpen; this.renderProps(); } },
+      icon('chev'), 'About this experiment'));
+    if (this.noteOpen) el.append(h('p', { class: 'note-b' }, this.note));
   }
   updatePinVoltages() {
     if (this.sel?.kind !== 'part' || !this.pinSpans) return;
     const pe = this.net?.partEls[this.sel.id]; if (!pe) return;
     pe.nodes.forEach((n, i) => { if (this.pinSpans[i]) this.pinSpans[i].textContent = formatValue(this.net.circuit.v(n), 'V', 4); });
   }
-  syncPropInputs(part) {
-    const el = document.getElementById('props'), def = PARTS[part.type];
-    el.querySelectorAll('input[type=range]').forEach((i) => {
-      const k = i.dataset.key, pr = def.props.find((q) => q.key === k);
-      if (Number(i.value) !== Number(part.props[k])) i.value = part.props[k];
-      const lbl = i.parentElement.querySelector('.rangeval'); if (lbl) lbl.textContent = (pr.fmt || ((v) => v))(Number(part.props[k]));
-    });
+  syncPropInputs() { (this.propKnobs || []).forEach((k) => k.refresh()); }
+
+  // run: simulate; pause: freeze where it is; stop: reset to t = 0 and hold.
+  setRun(mode) {
+    if (mode === 'stop') { this.rebuild(); this.scope.trace = null; }
+    this.paused = mode !== 'run'; this.stopped = mode === 'stop';
+    const run = document.getElementById('btnRun');
+    run.replaceChildren(icon(this.paused ? 'play' : 'pause'));
+    run.title = (this.paused ? 'Run' : 'Pause') + ' (Space)'; run.setAttribute('aria-label', this.paused ? 'Run' : 'Pause');
+    document.getElementById('btnStop').disabled = this.stopped;
+    if (this.net) this.slowUpdate();
   }
 
   bindTopbar() {
@@ -339,7 +463,19 @@ class App {
     sel.addEventListener('change', () => { if (sel.value) { this.applyExample(sel.value); sel.value = ''; } });
     document.getElementById('btnUndo').onclick = () => this.undo();
     document.getElementById('btnRedo').onclick = () => this.redo();
-    document.getElementById('btnClear').onclick = () => { this.pushUndo(); this.state = { parts: [], wires: [] }; this.note = ''; this.sel = null; this.afterChange(); };
+    document.getElementById('btnNew').onclick = () => { this.applyExample('Blank board'); this.toast(`New project. ${KEYS.undo} brings the previous board back.`); };
+    document.getElementById('btnClear').onclick = () => {
+      if (!this.state.parts.length && !this.state.wires.length) return this.toast('The board is already empty.');
+      this.pushUndo(); this.state = { parts: [], wires: [] }; this.note = ''; this.sel = null; this.afterChange();
+      this.toast(`Board cleared. ${KEYS.undo} undoes it.`);
+    };
+    document.getElementById('btnCircuit').onclick = () => this.circuit.toggle();
+    document.getElementById('btnUndo').title = `Undo (${KEYS.undo})`;
+    document.getElementById('btnRedo').title = `Redo (${KEYS.redo})`;
+    document.getElementById('btnSave').title += ` (${KEYS.save})`;
+    document.getElementById('btnLoad').title += ` (${KEYS.open})`;
+    document.querySelector('#status .keys').innerHTML = [['R', 'rotate'], [KEYS.del, 'delete'], ['Esc', 'cancel'], [KEYS.undo, 'undo'], [KEYS.redo, 'redo'],
+      ['Space', 'play / pause'], ['C', 'circuit'], ['/', 'search']].map(([k, v]) => `<span><kbd>${k}</kbd> ${v}</span>`).join('');
     document.getElementById('btnTheme').onclick = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; localStorage.setItem(STORE + '-theme', t); this.applyTheme(t); };
     document.getElementById('btnSave').onclick = () => {
       const blob = new Blob([JSON.stringify({ state: this.state, inst: this.inst, note: this.note }, null, 1)], { type: 'application/json' });
@@ -356,22 +492,34 @@ class App {
       fi.value = '';
     };
     document.getElementById('wireColor').onchange = (e) => (this.wireColor = e.target.value);
-    const pb = document.getElementById('btnPause');
-    pb.onclick = () => { this.paused = !this.paused; pb.textContent = this.paused ? 'Resume' : 'Pause'; pb.classList.toggle('on', this.paused); };
+    document.getElementById('btnRun').onclick = () => this.setRun(this.paused ? 'run' : 'pause');
+    document.getElementById('btnStop').onclick = () => this.setRun('stop');
+    this.setRun('run');
     document.getElementById('btnHelp').onclick = () => document.getElementById('help').showModal();
     document.getElementById('zoomCtl').addEventListener('click', (e) => {
       const z = e.target.dataset.zoom; if (z === 'in') this.board.zoom(0.8); else if (z === 'out') this.board.zoom(1.25); else if (z === 'fit') this.board.fit();
     });
   }
   bindSplitter() {
-    const handle = document.getElementById('splitter'), layout = document.getElementById('layout');
+    const handle = document.getElementById('splitter'), layout = document.getElementById('layout'), inst = document.getElementById('instruments');
+    // Collapsed instrument cards are remembered; the bench then shrinks to fit what is left open.
+    const shut = new Set(JSON.parse(localStorage.getItem(STORE + '-cards') || '[]'));
+    for (const c of inst.querySelectorAll('.card')) if (shut.has(c.id)) { c.classList.add('collapsed'); c.querySelector('.card-t')?.setAttribute('aria-expanded', 'false'); }
+    const fitBench = () => { // tall enough for the open cards, never more than 55 % of the window
+      layout.style.setProperty('--inst-h', '0px');
+      layout.style.setProperty('--inst-h', Math.round(Math.min(window.innerHeight * 0.55, Math.max(60, inst.scrollHeight))) + 'px');
+    };
+    inst.addEventListener('cardtoggle', () => {
+      localStorage.setItem(STORE + '-cards', JSON.stringify([...inst.querySelectorAll('.card.collapsed')].map((c) => c.id)));
+      localStorage.removeItem(STORE + '-split'); fitBench(); this.board.fit();
+    });
     const saved = Number(localStorage.getItem(STORE + '-split'));
-    layout.style.setProperty('--inst-h', (saved || Math.round(Math.min(470, Math.max(260, window.innerHeight * 0.47)))) + 'px');
+    if (saved) layout.style.setProperty('--inst-h', saved + 'px'); else fitBench();
     let drag = null;
     handle.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, h: document.getElementById('instruments').offsetHeight }; handle.setPointerCapture(e.pointerId); });
     handle.addEventListener('pointermove', (e) => {
       if (!drag) return;
-      const hgt = Math.max(120, Math.min(window.innerHeight - 200, drag.h - (e.clientY - drag.y)));
+      const hgt = Math.max(60, Math.min(window.innerHeight - 48 - 26 - 220, drag.h + (e.clientY - drag.y))); // instruments sit above the splitter
       layout.style.setProperty('--inst-h', hgt + 'px'); localStorage.setItem(STORE + '-split', hgt);
     });
     handle.addEventListener('pointerup', () => (drag = null));
@@ -382,11 +530,15 @@ class App {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); }
       else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); this.redo(); }
+      else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); document.getElementById('btnSave').click(); }
+      else if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); document.getElementById('btnLoad').click(); }
+      else if (mod) return;
+      else if (e.key === 'c' || e.key === 'C') this.circuit.toggle();
       else if (e.key === 'r' || e.key === 'R') this.rotateSelected();
       else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); this.deleteSelected(); }
       else if (e.key === 'Escape') { this.board.cancel(); this.select(null); }
-      else if (e.key === ' ') { e.preventDefault(); document.getElementById('btnPause').click(); }
-      else if (e.key === '/') { e.preventDefault(); document.getElementById('partSearch').focus(); }
+      else if (e.key === ' ') { e.preventDefault(); this.setRun(this.paused ? 'run' : 'pause'); }
+      else if (e.key === '/') { e.preventDefault(); this.openSearch(); }
     });
   }
 }

@@ -243,6 +243,8 @@ const diff = (a, b) => (c) => c.v(a) - c.v(b);
 const deg = (v) => `${Number(v).toFixed(0)} °C`;
 const luxOf = (x) => Math.pow(10, 4 * x); // light slider 0…1 → 1 lux … 10 klux
 const luxFmt = (x) => `${fmt(luxOf(x), 'lx', 2)}`;
+const luxInv = (lx) => Math.log10(Math.max(1, lx)) / 4; // typed lux → slider 0…1
+const pct = (p) => p / 100; // typed % → fraction
 
 export const PARTS = {
   // ======================= Sources =======================
@@ -287,7 +289,7 @@ export const PARTS = {
   },
   clock: {
     name: 'Clock / pulse source (TTL)', cat: 'Sources', pins: at([0, 2], ['OUT', 'GND']),
-    props: [{ key: 'f', label: 'Frequency', kind: 'value', unit: 'Hz', def: '1' }, { key: 'duty', label: 'Duty cycle', kind: 'range', min: 0.05, max: 0.95, step: 0.05, def: 0.5, fmt: (v) => `${(v * 100).toFixed(0)} %` }],
+    props: [{ key: 'f', label: 'Frequency', kind: 'value', unit: 'Hz', def: '1' }, { key: 'duty', label: 'Duty cycle', kind: 'range', min: 0.05, max: 0.95, step: 0.05, def: 0.5, fmt: (v) => `${(v * 100).toFixed(0)} %`, inv: pct }],
     info: '0 / 5 V square wave, 50 Ω output. Its GND floats: tie it to your logic ground.',
     build(c, n, p) {
       const s = { f: p.f, d: p.duty };
@@ -300,7 +302,7 @@ export const PARTS = {
 
   // ======================= Passive =======================
   resistor: {
-    name: 'Resistor', cat: 'Passive', pins: [pin(0, 0), pin(4, 0)],
+    name: 'Resistor', cat: 'Resistors & capacitors', pins: [pin(0, 0), pin(4, 0)],
     props: [{ key: 'R', label: 'Resistance', kind: 'value', unit: 'Ω', def: '1k' }],
     build: (c, n, p) => [c.add(new E.Resistor(n[0], n[1], p.R))],
     draw(part, p) {
@@ -312,10 +314,10 @@ export const PARTS = {
     },
   },
   pot: {
-    name: 'Potentiometer', cat: 'Passive', pins: row('1', 'W', '3'), knob: 'pos',
+    name: 'Potentiometer', cat: 'Resistors & capacitors', pins: row('1', 'W', '3'), knob: 'pos',
     props: [{ key: 'R', label: 'Total resistance', kind: 'value', unit: 'Ω', def: '10k' },
-      { key: 'pos', label: 'Wiper position', kind: 'range', def: 0.5, fmt: (v) => `${(v * 100).toFixed(0)} %` }],
-    info: 'Scroll over it on the board (or use the slider) to turn the knob. Use pins 1-W only for a rheostat.',
+      { key: 'pos', label: 'Wiper position', kind: 'range', def: 0.5, fmt: (v) => `${(v * 100).toFixed(0)} %`, inv: pct }],
+    info: 'Scroll over it on the board, or turn the knob here, to move the wiper. Use pins 1-W only for a rheostat.',
     build(c, n, p) {
       const r1 = new E.Resistor(n[0], n[1], Math.max(p.R * p.pos, 0.5));
       const r2 = new E.Resistor(n[1], n[2], Math.max(p.R * (1 - p.pos), 0.5));
@@ -327,21 +329,21 @@ export const PARTS = {
       leg(0, 0, 0, -6) + leg(P, 0, P, -6) + leg(2 * P, 0, 2 * P, -6) + knobDial(P, -17, p.pos, 10) + txt(P, -34, fmt(p.R, 'Ω')),
   },
   rbox: {
-    name: 'Decade resistance box', cat: 'Passive', pins: at([0, 4], ['', '']),
+    name: 'Decade resistance box', cat: 'Resistors & capacitors', pins: at([0, 4], ['', '']),
     props: [{ key: 'R', label: 'Resistance', kind: 'value', unit: 'Ω', def: '1k' }],
     info: 'Bench resistance box: type any value (1 Ω … 10 MΩ). Use it for bridges and load lines.',
     build: (c, n, p) => [c.add(new E.Resistor(n[0], n[1], Math.max(p.R, 1e-3)))],
     draw: (part, p) => module([0, 4], 40, 'R BOX', [0.5, 1.5, 2.5, 3.5].map((k) => knobDial(k * P, -22, 0.5, 6)).join('') + readout(2 * P, -64, 70, fmt(p.R, 'Ω'))),
   },
   capacitor: {
-    name: 'Capacitor (ceramic / film)', cat: 'Passive', pins: [pin(0, 0), pin(2, 0)],
+    name: 'Capacitor (ceramic / film)', cat: 'Resistors & capacitors', pins: [pin(0, 0), pin(2, 0)],
     props: [{ key: 'C', label: 'Capacitance', kind: 'value', unit: 'F', def: '100n' }],
     build: (c, n, p) => [c.add(new E.Capacitor(n[0], n[1], p.C))],
     draw: (part, p) => leg(0, 0, 14, -10) + leg(2 * P, 0, 26, -10) +
       `<ellipse cx="${P}" cy="-16" rx="12" ry="9" class="cer"/>` + txt(P, -28, fmt(p.C, 'F')),
   },
   electrolytic: {
-    name: 'Electrolytic capacitor', cat: 'Passive', pins: [pin(0, 0, '+'), pin(2, 0, '−')],
+    name: 'Electrolytic capacitor', cat: 'Resistors & capacitors', pins: [pin(0, 0, '+'), pin(2, 0, '−')],
     props: [{ key: 'C', label: 'Capacitance', kind: 'value', unit: 'F', def: '10u' }],
     info: 'Polarised: the − lead (stripe) must sit at the lower potential. Reverse bias shows a warning.',
     build: (c, n, p) => [c.add(new E.Capacitor(n[0], n[1], p.C))],
@@ -355,13 +357,13 @@ export const PARTS = {
     },
   },
   cbox: {
-    name: 'Decade capacitance box', cat: 'Passive', pins: at([0, 4], ['', '']),
+    name: 'Decade capacitance box', cat: 'Resistors & capacitors', pins: at([0, 4], ['', '']),
     props: [{ key: 'C', label: 'Capacitance', kind: 'value', unit: 'F', def: '1u' }],
     build: (c, n, p) => [c.add(new E.Capacitor(n[0], n[1], p.C))],
     draw: (part, p) => module([0, 4], 40, 'C BOX', [0.5, 1.5, 2.5, 3.5].map((k) => knobDial(k * P, -22, 0.5, 6)).join('') + readout(2 * P, -64, 70, fmt(p.C, 'F'))),
   },
   inductor: {
-    name: 'Inductor', cat: 'Passive', pins: [pin(0, 0), pin(4, 0)],
+    name: 'Inductor', cat: 'Inductors & transformers', pins: [pin(0, 0), pin(4, 0)],
     props: [{ key: 'L', label: 'Inductance', kind: 'value', unit: 'H', def: '10m' },
       { key: 'R', label: 'Winding resistance', kind: 'value', unit: 'Ω', def: '5' }],
     build(c, n, p) {
@@ -373,13 +375,13 @@ export const PARTS = {
       + txt(2 * P, -12, fmt(p.L, 'H')),
   },
   lbox: {
-    name: 'Decade inductance box', cat: 'Passive', pins: at([0, 4], ['', '']),
+    name: 'Decade inductance box', cat: 'Inductors & transformers', pins: at([0, 4], ['', '']),
     props: [{ key: 'L', label: 'Inductance', kind: 'value', unit: 'H', def: '100m' }, { key: 'R', label: 'Winding resistance', kind: 'value', unit: 'Ω', def: '10' }],
     build(c, n, p) { const mid = c.newNode(); return [c.add(new E.Inductor(n[0], mid, p.L)), c.add(new E.Resistor(mid, n[1], Math.max(p.R, 1e-3)))]; },
     draw: (part, p) => module([0, 4], 40, 'L BOX', [0.5, 1.5, 2.5, 3.5].map((k) => knobDial(k * P, -22, 0.5, 6)).join('') + readout(2 * P, -64, 70, fmt(p.L, 'H'))),
   },
   transformer: {
-    name: 'Transformer, centre-tapped (ideal)', cat: 'Passive',
+    name: 'Transformer, centre-tapped (ideal)', cat: 'Inductors & transformers',
     pins: at([0, 2, 5, 7, 9], ['P1', 'P2', 'S1', 'CT', 'S2']),
     props: [{ key: 'ratio', label: 'Turns ratio (full secondary : primary)', kind: 'value', unit: '', def: '1' }],
     info: 'Ideal transformer. S1–S2 = ratio × (P1–P2); CT is the centre tap. Passes DC (no magnetising inductance).',
@@ -387,7 +389,7 @@ export const PARTS = {
     draw: (part, p) => module([0, 2, 5, 7, 9], 36, '', txt(P, -28, 'PRI', 'modlabel') + txt(7 * P, -28, `SEC ×${p.ratio}`, 'modlabel'), ['P1', 'P2', 'S1', 'CT', 'S2']),
   },
   xfmr: {
-    name: 'Transformer, 2-winding (real)', cat: 'Passive', pins: at([0, 2, 5, 7], ['P1', 'P2', 'S1', 'S2']),
+    name: 'Transformer, 2-winding (real)', cat: 'Inductors & transformers', pins: at([0, 2, 5, 7], ['P1', 'P2', 'S1', 'S2']),
     props: [{ key: 'ratio', label: 'Turns ratio N2 : N1', kind: 'value', unit: '', def: '0.5' },
       { key: 'Lp', label: 'Primary (magnetising) inductance', kind: 'value', unit: 'H', def: '1' },
       { key: 'k', label: 'Coupling coefficient', kind: 'value', unit: '', def: '0.998' },
@@ -402,8 +404,8 @@ export const PARTS = {
     draw: (part, p) => module([0, 2, 5, 7], 36, '', txt(P, -28, 'PRI •', 'modlabel') + txt(6 * P, -28, `• SEC ${p.ratio}:1`, 'modlabel'), ['P1', 'P2', 'S1', 'S2']),
   },
   variac: {
-    name: 'Variac (autotransformer)', cat: 'Passive', pins: at([0, 2, 4], ['IN', 'COM', 'OUT']), knob: 'pos',
-    props: [{ key: 'pos', label: 'Output', kind: 'range', def: 0.5, fmt: (v) => `${(v * 100).toFixed(0)} % of input` }],
+    name: 'Variac (autotransformer)', cat: 'Inductors & transformers', pins: at([0, 2, 4], ['IN', 'COM', 'OUT']), knob: 'pos',
+    props: [{ key: 'pos', label: 'Output', kind: 'range', def: 0.5, fmt: (v) => `${(v * 100).toFixed(0)} % of input`, inv: pct }],
     info: 'Ideal variable autotransformer: OUT–COM = setting × (IN–COM). Scroll over it to turn the dial. Feed it from an AC source.',
     build(c, n, p) {
       const s = { r: p.pos };
@@ -545,34 +547,34 @@ export const PARTS = {
 
   // ======================= Transistors =======================
   npn: {
-    name: 'NPN transistor', cat: 'Transistors', pins: row('C', 'B', 'E'),
+    name: 'NPN transistor', cat: 'Bipolar transistors', pins: row('C', 'B', 'E'),
     props: [{ key: 'model', label: 'Type', kind: 'select', options: Object.keys(BJTS).filter((k) => !BJTS[k].pnp), def: Object.keys(BJTS)[0] }],
     info: 'Pin order (flat face towards you): C, B, E. Includes junction capacitances, so amplifiers roll off at high frequency.',
     build: (c, n, p) => bjt(c, n, BJTS[p.model]),
     draw: (part, p) => (p.model.includes('TO-220') ? to220('NPN', ['C', 'B', 'E']) : to92('NPN', ['C', 'B', 'E'])),
   },
   pnp: {
-    name: 'PNP transistor', cat: 'Transistors', pins: row('C', 'B', 'E'),
+    name: 'PNP transistor', cat: 'Bipolar transistors', pins: row('C', 'B', 'E'),
     props: [{ key: 'model', label: 'Type', kind: 'select', options: Object.keys(BJTS).filter((k) => BJTS[k].pnp), def: 'PNP general purpose (BC557-type)' }],
     info: 'Pin order (flat face towards you): C, B, E.',
     build: (c, n, p) => bjt(c, n, BJTS[p.model]),
     draw: (part, p) => (p.model.includes('TO-220') ? to220('PNP', ['C', 'B', 'E']) : to92('PNP', ['C', 'B', 'E'])),
   },
   njfet: {
-    name: 'N-channel JFET', cat: 'Transistors', pins: row('D', 'G', 'S'),
+    name: 'N-channel JFET', cat: 'FETs & IGBT', pins: row('D', 'G', 'S'),
     props: [{ key: 'model', label: 'Type', kind: 'select', options: Object.keys(JFETS).filter((k) => !JFETS[k].pch), def: Object.keys(JFETS)[0] }],
     info: 'Depletion device: full current (Idss) at Vgs = 0, off below the pinch-off voltage. Keep the gate reverse-biased.',
     build: (c, n, p) => jfetBuild(c, n, JFETS[p.model]),
     draw: () => to92('N-JFET', ['D', 'G', 'S']),
   },
   pjfet: {
-    name: 'P-channel JFET', cat: 'Transistors', pins: row('D', 'G', 'S'),
+    name: 'P-channel JFET', cat: 'FETs & IGBT', pins: row('D', 'G', 'S'),
     props: [{ key: 'model', label: 'Type', kind: 'select', options: Object.keys(JFETS).filter((k) => JFETS[k].pch), def: 'P-channel (2N5460-type)' }],
     build: (c, n, p) => jfetBuild(c, n, JFETS[p.model]),
     draw: () => to92('P-JFET', ['D', 'G', 'S']),
   },
   nmos: {
-    name: 'N-channel MOSFET', cat: 'Transistors', pins: row('D', 'G', 'S'),
+    name: 'N-channel MOSFET', cat: 'FETs & IGBT', pins: row('D', 'G', 'S'),
     props: [{ key: 'model', label: 'Type', kind: 'select', options: Object.keys(MOSFETS).filter((k) => !MOSFETS[k].pch), def: Object.keys(MOSFETS)[0] }],
     info: 'Enhancement mode: off below Vgs(th), Id(sat) = K (Vgs − Vth)². Power types include a body diode (S → D).',
     build: (c, n, p) => mosBuild(c, n, MOSFETS[p.model]),
@@ -580,14 +582,14 @@ export const PARTS = {
     pinsFor: (p) => (p.model.includes('TO-220') ? ['G', 'D', 'S'] : null),
   },
   pmos: {
-    name: 'P-channel MOSFET', cat: 'Transistors', pins: row('D', 'G', 'S'),
+    name: 'P-channel MOSFET', cat: 'FETs & IGBT', pins: row('D', 'G', 'S'),
     props: [{ key: 'model', label: 'Type', kind: 'select', options: Object.keys(MOSFETS).filter((k) => MOSFETS[k].pch), def: 'P small-signal (BS250-type)' }],
     info: 'Enhancement mode: turns on when the gate is pulled below the source by more than Vgs(th).',
     build: (c, n, p) => mosBuild(c, n, MOSFETS[p.model]),
     draw: (part, p) => (p.model.includes('TO-220') ? to220('P-MOS', ['G', 'D', 'S']) : to92('P-MOS', ['D', 'G', 'S'])),
   },
   igbt: {
-    name: 'IGBT', cat: 'Transistors', pins: row('G', 'C', 'E'),
+    name: 'IGBT', cat: 'FETs & IGBT', pins: row('G', 'C', 'E'),
     props: [],
     info: 'Insulated-gate bipolar transistor: MOS gate (Vge(th) ≈ 5 V) with a bipolar-like ~0.8 V collector drop. Includes an anti-parallel diode.',
     build(c, n) {
@@ -598,7 +600,7 @@ export const PARTS = {
     draw: () => to220('IGBT', ['G', 'C', 'E']),
   },
   ujt: {
-    name: 'Unijunction transistor (UJT)', cat: 'Transistors', pins: row('E', 'B1', 'B2'),
+    name: 'Unijunction transistor (UJT)', cat: 'Thyristors & triggers', pins: row('E', 'B1', 'B2'),
     props: [],
     info: 'η = 0.6, RBB = 7 kΩ. Fires when the emitter reaches η·VBB + 0.6 V; the classic relaxation oscillator has T ≈ R·C·ln(1/(1−η)).',
     build(c, n) {
@@ -612,7 +614,7 @@ export const PARTS = {
 
   // ======================= Thyristors =======================
   scr: {
-    name: 'SCR (thyristor)', cat: 'Thyristors', pins: row('K', 'A', 'G'),
+    name: 'SCR (thyristor)', cat: 'Thyristors & triggers', pins: row('K', 'A', 'G'),
     props: [],
     info: 'Fires when gate current > 200 µA with the anode positive; stays on until the anode current falls below 5 mA (holding current). Pin order K, A, G.',
     build(c, n) {
@@ -623,7 +625,7 @@ export const PARTS = {
     draw: (part) => to220('SCR', ['K', 'A', 'G']) + (part.sim?.on ? `<circle cx="${2 * P + 4}" cy="-34" r="3" class="ind-on"/>` : ''),
   },
   triac: {
-    name: 'TRIAC', cat: 'Thyristors', pins: row('MT1', 'MT2', 'G'),
+    name: 'TRIAC', cat: 'Thyristors & triggers', pins: row('MT1', 'MT2', 'G'),
     props: [],
     info: 'Bidirectional thyristor for AC: fires on gate current of either polarity (> 5 mA), turns off at each current zero.',
     build(c, n) {
@@ -634,7 +636,7 @@ export const PARTS = {
     draw: (part) => to220('TRIAC', ['MT1', 'MT2', 'G']) + (part.sim?.on ? `<circle cx="${2 * P + 4}" cy="-34" r="3" class="ind-on"/>` : ''),
   },
   diac: {
-    name: 'DIAC', cat: 'Thyristors', pins: [pin(0, 0), pin(4, 0)],
+    name: 'DIAC', cat: 'Thyristors & triggers', pins: [pin(0, 0), pin(4, 0)],
     props: [],
     info: 'Breaks over at ±32 V and snaps back to about 27 V. Used to trigger TRIACs in phase-control circuits.',
     build: (c, n) => [c.add(new E.Diac(n[0], n[1], DIAC))],
@@ -643,49 +645,49 @@ export const PARTS = {
 
   // ======================= Analog ICs =======================
   opamp: {
-    name: 'Op-amp (single, 8-pin)', cat: 'Analog ICs', pins: DIP_PINS(8),
+    name: 'Op-amp (single, 8-pin)', cat: 'Op-amps & timers', pins: DIP_PINS(8),
     props: [{ key: 'model', label: 'Type', kind: 'select', options: Object.keys(OPAMPS), def: '741-type' }],
     info: 'Straddle the centre channel. Pins: 2 = IN−, 3 = IN+, 4 = V−, 6 = OUT, 7 = V+. Output swings to about 1.5 V from each supply.',
     build: (c, n, p) => [c.add(new E.OpAmp(n[2], n[1], n[5], n[6], n[3], OPAMPS[p.model]))],
     draw: () => dip(8, 'OP-AMP'),
   },
   opamp2: {
-    name: 'Dual op-amp (8-pin)', cat: 'Analog ICs', pins: DIP_PINS(8),
+    name: 'Dual op-amp (8-pin)', cat: 'Op-amps & timers', pins: DIP_PINS(8),
     props: [{ key: 'model', label: 'Type', kind: 'select', options: Object.keys(OPAMPS), def: 'General purpose (358-type)' }],
     info: 'Two op-amps. A: OUT 1, IN− 2, IN+ 3. B: IN+ 5, IN− 6, OUT 7. V− = 4, V+ = 8.',
     build: (c, n, p) => [c.add(new E.OpAmp(n[2], n[1], n[0], n[7], n[3], OPAMPS[p.model])), c.add(new E.OpAmp(n[4], n[5], n[6], n[7], n[3], OPAMPS[p.model]))],
     draw: () => dip(8, 'DUAL OP'),
   },
   comparator: {
-    name: 'Comparator (311-type)', cat: 'Analog ICs', pins: DIP_PINS(8),
+    name: 'Comparator (311-type)', cat: 'Op-amps & timers', pins: DIP_PINS(8),
     props: [],
     info: 'Open-collector output. Pins: 1 = GND (output emitter), 2 = IN+, 3 = IN−, 4 = V−, 7 = OUT, 8 = V+. OUT needs a pull-up resistor; it goes LOW when IN+ < IN−.',
     build: (c, n) => [c.add(new E.Comparator(n[1], n[2], n[6], n[0], n[7], n[3]))],
     draw: () => dip(8, 'COMP'),
   },
   timer555: {
-    name: '555 timer', cat: 'Analog ICs', pins: DIP_PINS(8),
+    name: '555 timer', cat: 'Op-amps & timers', pins: DIP_PINS(8),
     props: [],
     info: 'Pins: 1 GND, 2 TRIG, 3 OUT, 4 RESET (tie high), 5 CV, 6 THR, 7 DISCH, 8 VCC. Astable: f ≈ 1.44 / ((R1 + 2 R2) C).',
     build: (c, n) => [c.add(new E.Timer555({ gnd: n[0], trig: n[1], out: n[2], reset: n[3], cv: n[4], thr: n[5], dis: n[6], vcc: n[7] }))],
     draw: () => dip(8, '555'),
   },
   reg78: {
-    name: 'Positive regulator (78xx)', cat: 'Analog ICs', pins: row('IN', 'GND', 'OUT'),
+    name: 'Positive regulator (78xx)', cat: 'Voltage regulators', pins: row('IN', 'GND', 'OUT'),
     props: [{ key: 'V', label: 'Output voltage', kind: 'select', options: ['5', '6', '8', '9', '12', '15', '18', '24'], def: '5' }],
     info: 'Fixed positive regulator. Needs IN at least 2 V above OUT. Pin order IN, GND, OUT. Quiescent current ≈ 5 mA.',
     build: (c, n, p) => [c.add(new E.Regulator(n[0], n[1], n[2], { ...REGULATORS.pos, Vnom: parseFloat(p.V) }))],
     draw: (part, p) => to220(`78${p.V.padStart(2, '0')}`, ['IN', 'GND', 'OUT']),
   },
   reg79: {
-    name: 'Negative regulator (79xx)', cat: 'Analog ICs', pins: row('GND', 'IN', 'OUT'),
+    name: 'Negative regulator (79xx)', cat: 'Voltage regulators', pins: row('GND', 'IN', 'OUT'),
     props: [{ key: 'V', label: 'Output voltage (negative)', kind: 'select', options: ['5', '12', '15'], def: '5' }],
     info: 'Fixed negative regulator: OUT = −V relative to GND. Pin order GND, IN, OUT (different from 78xx).',
     build: (c, n, p) => [c.add(new E.Regulator(n[1], n[0], n[2], { ...REGULATORS.neg, Vnom: parseFloat(p.V) }))],
     draw: (part, p) => to220(`79${p.V.padStart(2, '0')}`, ['GND', 'IN', 'OUT']),
   },
   reg317: {
-    name: 'Adjustable regulator (317-type)', cat: 'Analog ICs', pins: row('ADJ', 'OUT', 'IN'),
+    name: 'Adjustable regulator (317-type)', cat: 'Voltage regulators', pins: row('ADJ', 'OUT', 'IN'),
     props: [],
     info: 'Holds OUT 1.25 V above ADJ. With R1 (OUT→ADJ) and R2 (ADJ→GND): Vout = 1.25 (1 + R2/R1). Pin order ADJ, OUT, IN.',
     build: (c, n) => [c.add(new E.Regulator(n[2], n[0], n[1], REGULATORS.adj))],
@@ -694,8 +696,8 @@ export const PARTS = {
 
   // ======================= Sensors & opto =======================
   ldr: {
-    name: 'Light-dependent resistor (LDR)', cat: 'Sensors & opto', pins: [pin(0, 0), pin(2, 0)], knob: 'light',
-    props: [{ key: 'light', label: 'Illumination', kind: 'range', def: 0.5, fmt: luxFmt }],
+    name: 'Light-dependent resistor (LDR)', cat: 'Sensors', pins: [pin(0, 0), pin(2, 0)], knob: 'light',
+    props: [{ key: 'light', label: 'Illumination', kind: 'range', def: 0.5, fmt: luxFmt, inv: luxInv }],
     info: 'About 20 kΩ at 10 lx, 1 kΩ at 1000 lx, over 1 MΩ in the dark. Scroll over it to change the light level.',
     build(c, n, p) {
       const r = c.add(new E.Resistor(n[0], n[1], ldrR(p.light)));
@@ -706,7 +708,7 @@ export const PARTS = {
       txt(P, -40, luxFmt(p.light)),
   },
   ntc: {
-    name: 'Thermistor (NTC)', cat: 'Sensors & opto', pins: [pin(0, 0), pin(2, 0)], knob: 'T',
+    name: 'Thermistor (NTC)', cat: 'Sensors', pins: [pin(0, 0), pin(2, 0)], knob: 'T',
     props: [{ key: 'R25', label: 'Resistance at 25 °C', kind: 'value', unit: 'Ω', def: '10k' }, { key: 'B', label: 'B constant', kind: 'value', unit: 'K', def: '3950' },
       { key: 'T', label: 'Temperature', kind: 'range', min: -20, max: 120, step: 1, def: 25, fmt: deg }],
     info: 'R = R25 · exp(B (1/T − 1/298 K)). Scroll over it to heat or cool it.',
@@ -714,8 +716,8 @@ export const PARTS = {
     draw: (part, p) => leg(0, 0, 14, -12) + leg(2 * P, 0, 26, -12) + `<circle cx="${P}" cy="-20" r="10" class="ntc"/>` + txt(P, -34, deg(p.T)),
   },
   photodiode: {
-    name: 'Photodiode', cat: 'Sensors & opto', pins: [pin(0, 0, 'A'), pin(1, 0, 'K')], knob: 'light',
-    props: [{ key: 'light', label: 'Illumination', kind: 'range', def: 0.5, fmt: luxFmt }],
+    name: 'Photodiode', cat: 'Optoelectronics', pins: [pin(0, 0, 'A'), pin(1, 0, 'K')], knob: 'light',
+    props: [{ key: 'light', label: 'Illumination', kind: 'range', def: 0.5, fmt: luxFmt, inv: luxInv }],
     info: 'Reverse-bias it (K to +): reverse current ≈ 10 nA per lux, up to 100 µA. Unbiased into a load it works as a tiny solar cell.',
     build(c, n, p) {
       const s = { I: 1e-8 * luxOf(p.light) };
@@ -725,8 +727,8 @@ export const PARTS = {
     draw: (part, p) => leg(0, 0, 6, -12) + leg(P, 0, 14, -12) + `<g transform="translate(${P / 2},-22)"><path d="M -9 10 L -9 -2 A 9 9 0 0 1 9 -2 L 9 10 Z" class="pd"/></g>` + txt(P / 2, -38, luxFmt(p.light)) + txt(0, 12, 'A', 'pin') + txt(P, 12, 'K', 'pin'),
   },
   phototransistor: {
-    name: 'Phototransistor', cat: 'Sensors & opto', pins: [pin(0, 0, 'C'), pin(1, 0, 'E')], knob: 'light',
-    props: [{ key: 'light', label: 'Illumination', kind: 'range', def: 0.5, fmt: luxFmt }],
+    name: 'Phototransistor', cat: 'Optoelectronics', pins: [pin(0, 0, 'C'), pin(1, 0, 'E')], knob: 'light',
+    props: [{ key: 'light', label: 'Illumination', kind: 'range', def: 0.5, fmt: luxFmt, inv: luxInv }],
     info: 'NPN with a light-driven base: collector current ≈ 2 µA per lux (≈ 2 mA at 1000 lx). Collector to +, emitter to the load.',
     build(c, n, p) {
       const b = c.newNode(), s = { I: 1e-8 * luxOf(p.light) };
@@ -736,7 +738,7 @@ export const PARTS = {
     draw: (part, p) => leg(0, 0, 6, -12) + leg(P, 0, 14, -12) + `<g transform="translate(${P / 2},-22)"><path d="M -9 10 L -9 -2 A 9 9 0 0 1 9 -2 L 9 10 Z" class="pd"/></g>` + txt(P / 2, -38, luxFmt(p.light)) + txt(0, 12, 'C', 'pin') + txt(P, 12, 'E', 'pin'),
   },
   opto: {
-    name: 'Optocoupler (transistor output)', cat: 'Sensors & opto', pins: DIP_PINS(6),
+    name: 'Optocoupler (transistor output)', cat: 'Optoelectronics', pins: DIP_PINS(6),
     props: [{ key: 'ctr', label: 'Current transfer ratio', kind: 'value', unit: '', def: '1' }],
     info: 'Pins: 1 LED anode, 2 LED cathode, 4 emitter, 5 collector, 6 base. Isolates two circuits: Ic ≈ CTR × I(LED).',
     build(c, n, p) {
@@ -748,9 +750,9 @@ export const PARTS = {
     draw: () => dip(6, 'OPTO'),
   },
   solar: {
-    name: 'Solar cell / panel', cat: 'Sensors & opto', pins: at([0, 3], ['+', '−']), knob: 'light',
+    name: 'Solar cell / panel', cat: 'Optoelectronics', pins: at([0, 3], ['+', '−']), knob: 'light',
     props: [{ key: 'Isc', label: 'Short-circuit current (full sun)', kind: 'value', unit: 'A', def: '0.5' }, { key: 'N', label: 'Cells in series', kind: 'value', unit: '', def: '1' },
-      { key: 'light', label: 'Irradiance', kind: 'range', def: 1, fmt: (v) => `${(v * 1000).toFixed(0)} W/m²` }],
+      { key: 'light', label: 'Irradiance', kind: 'range', def: 1, fmt: (v) => `${(v * 1000).toFixed(0)} W/m²`, inv: (w) => w / 1000 }],
     info: 'Photocurrent ∝ irradiance in parallel with a diode: Voc ≈ 0.6 V per cell. Plot its I-V curve with a rheostat load.',
     build(c, n, p) {
       const N = Math.max(1, Math.round(p.N)), s = { I: p.Isc * p.light };
@@ -760,14 +762,14 @@ export const PARTS = {
     draw: (part, p) => module([0, 3], 34, '', [0, 1, 2].map((k) => `<rect x="${-4 + k * 22}" y="-38" width="20" height="26" class="cell" opacity="${0.5 + 0.5 * p.light}"/>`).join(''), ['+', '−']),
   },
   thermocouple: {
-    name: 'Thermocouple (type K)', cat: 'Sensors & opto', pins: at([0, 1], ['+', '−']), knob: 'T',
+    name: 'Thermocouple (type K)', cat: 'Sensors', pins: at([0, 1], ['+', '−']), knob: 'T',
     props: [{ key: 'T', label: 'Hot-junction temperature', kind: 'range', min: -50, max: 1000, step: 5, def: 100, fmt: deg }],
     info: 'About 41 µV/°C relative to a 25 °C cold junction (10 Ω leads). Amplify it with an op-amp.',
     build(c, n, p) { const s = { T: p.T }; const els = [c.add(new E.NortonSource(n[0], n[1], 10, () => 41e-6 * (s.T - 25)))]; els.live = (q) => (s.T = q.T); return els; },
     draw: (part, p) => leg(0, 0, 0, -10) + leg(P, 0, P, -10) + `<path d="M 0 -10 L ${P / 2} -34 L ${P} -10" class="tc"/>` + txt(P / 2, -40, deg(p.T)),
   },
   strain: {
-    name: 'Strain gauge', cat: 'Sensors & opto', pins: [pin(0, 0), pin(3, 0)], knob: 'eps',
+    name: 'Strain gauge', cat: 'Sensors', pins: [pin(0, 0), pin(3, 0)], knob: 'eps',
     props: [{ key: 'R0', label: 'Unstrained resistance', kind: 'value', unit: 'Ω', def: '120' }, { key: 'GF', label: 'Gauge factor', kind: 'value', unit: '', def: '2' },
       { key: 'eps', label: 'Strain', kind: 'range', min: -2000, max: 2000, step: 50, def: 0, fmt: (v) => `${Number(v).toFixed(0)} µε` }],
     info: 'R = R0 (1 + GF·ε). Put it in a Wheatstone bridge and amplify the imbalance.',
@@ -903,10 +905,12 @@ export const PARTS = {
 };
 
 // ---------- digital ICs into the catalog ----------
+const chipCat = (num) => (['74', '76', '90', '93', '164'].includes(num) ? 'Flip-flops & counters'
+  : ['47', '48', '138', '151', '83'].includes(num) ? 'Decoders & arithmetic' : 'Logic gates');
 for (const [num, chip] of Object.entries(CHIPS)) {
   const vcc = chip.vcc || chip.n, gnd = chip.gnd || chip.n / 2;
   PARTS['ttl' + num] = {
-    name: `74x${num} ${chip.name}`, cat: 'Digital ICs', pins: DIP_PINS(chip.n), props: [],
+    name: `74x${num} ${chip.name}`, cat: chipCat(num), pins: DIP_PINS(chip.n), props: [],
     info: `${chip.info ? chip.info + ' ' : ''}Straddle the centre channel. VCC (+5 V) = pin ${vcc}, GND = pin ${gnd}. Unconnected inputs read HIGH (TTL).`,
     build(c, n) { return [c.add(new E.Digital((k) => n[k - 1], { ...chip, vcc, gnd }))]; },
     draw: () => dip(chip.n, `74x${num}`),
@@ -961,4 +965,15 @@ export function pinLabels(type, props) {
   return def.pins.map((p, i) => (alt ? alt[i] : p.label || String(i + 1)));
 }
 
-export const CATEGORIES = ['Sources', 'Passive', 'Switches & protection', 'Diodes', 'Transistors', 'Thyristors', 'Analog ICs', 'Digital ICs', 'Sensors & opto', 'Output devices', 'Meters'];
+export const CATEGORIES = ['Sources', 'Resistors & capacitors', 'Inductors & transformers', 'Switches & protection',
+  'Diodes', 'Bipolar transistors', 'FETs & IGBT', 'Thyristors & triggers', 'Op-amps & timers', 'Voltage regulators',
+  'Logic gates', 'Flip-flops & counters', 'Decoders & arithmetic', 'Sensors', 'Optoelectronics', 'Output devices', 'Meters'];
+// Top-level palette panels: [title, categories shown as sub-headings inside].
+export const GROUPS = [
+  ['Sources & passives', ['Sources', 'Resistors & capacitors', 'Inductors & transformers']],
+  ['Switches & protection', ['Switches & protection']],
+  ['Semiconductors', ['Diodes', 'Bipolar transistors', 'FETs & IGBT', 'Thyristors & triggers']],
+  ['Integrated circuits', ['Op-amps & timers', 'Voltage regulators', 'Logic gates', 'Flip-flops & counters', 'Decoders & arithmetic']],
+  ['Sensors & outputs', ['Sensors', 'Optoelectronics', 'Output devices']],
+  ['Meters', ['Meters']],
+];

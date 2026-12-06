@@ -50,10 +50,15 @@ op-amp amplifiers, NAND truth table, RC low-pass frequency response, 555 astable
 
 ## Using it
 
-- **Place a part.** Pick it in the left panel (type to search, or press `/`), then click a hole. `R` rotates and `Esc` cancels.
+- **Place a part.** Point at a group in the dock at the bottom of the board; its parts pop up above it. Pick one, then click a hole. `/` (or the magnifier) searches every part. `R` rotates and `Esc` cancels.
 - **Wire.** Click a hole or instrument jack, then a second one. Hover any hole to see what it connects to and its voltage.
 - **Operate.** Double-click switches, fuses and breakers. Press and hold push buttons. Scroll over knobs: potentiometers, variacs, and the light or temperature of sensors.
-- **Edit.** Click a part to edit its values on the right. Values take engineering notation: `4.7k`, `100n`, `2u2`.
+- **Edit.** Click a part (or wire) to open the inspector at the top right of the board, with its values, live pin voltages, Rotate and Delete. Values take engineering notation: `4.7k`, `100n`, `2u2`. Experiments with notes show an **About this experiment** pill there instead.
+- **Circuit diagram.** **Show circuit** (or `C`) opens a live schematic of the breadboard in a window over the board, redrawn whenever you change the wiring. Scroll to zoom, drag to pan, and click a symbol to select its part. The window has close, collapse and maximise controls, and you can drag it by its title bar or resize it from the corner. The auto-layout is tidy for lab-sized circuits and gets busier as circuits grow.
+- **Clear and New.** **Clear** removes every part and wire but keeps the instrument settings. **New** also resets the instruments. Undo brings either one back.
+- **Run, pause, stop.** The icon buttons at the top right: undo and redo, run/pause (`Space`), stop (resets the simulation to t = 0), theme and help. The status bar shows simulation time and the keyboard shortcuts. Shortcuts follow your platform: `Ctrl+Z` / `Ctrl+Y` / `Ctrl+S` / `Ctrl+O` on Windows and Linux, `⌘Z` / `⇧⌘Z` / `⌘S` / `⌘O` on macOS.
+- **Knobs.** Instrument and part controls are rotary knobs. Drag up or down, or scroll, to turn one (`Shift` for fine steps), and double-click to reset it. For an exact value, click the readout under the knob and type it, e.g. `1.234 kHz`.
+- **Layout.** Instruments sit above the breadboard; drag the divider between them to resize. Click an instrument's title to collapse it, and the bench shrinks to fit what is left open.
 - **Theme.** Light and dark themes follow your system; the Theme button overrides it.
 
 ## Model limits (read these before trusting a number)
@@ -78,6 +83,8 @@ src/sim/models.js     device parameters
 src/sim/netlist.js    breadboard → circuit (strips, wires, instruments)
 src/board/geometry.js breadboard + jack layout and connectivity
 src/board/parts.js    part catalog: pins, properties, model build, SVG drawing, live monitors  ← add parts here
+src/ui/schematic.js   breadboard → schematic (symbols, layered placement, orthogonal routing)
+src/ui/circuit.js     the circuit-diagram window
 src/ui/*              board view, scope, generator/supply/DMM panels, app shell
 src/examples.js       ready-made experiments
 test/engine.test.js   checks against hand calculations

@@ -9,7 +9,7 @@ const RAIL_KEY = { 't-': 'RT-', 't+': 'RT+', 'b+': 'RB+', 'b-': 'RB-' };
 
 export const JACK_Y = -5;
 // name, label, colour, gx, group
-export const JACKS = [
+const JACK_LIST = [
   ['FG+', 'OUT', '#d33', 1, 'FUNCTION GEN'], ['FG-', 'GND', '#222', 3, 'FUNCTION GEN'],
   ['CH1', 'CH1', '#e8d33a', 6, 'OSCILLOSCOPE'], ['CH1G', 'GND', '#222', 8, 'OSCILLOSCOPE'],
   ['CH2', 'CH2', '#35c8e8', 10, 'OSCILLOSCOPE'], ['CH2G', 'GND', '#222', 12, 'OSCILLOSCOPE'],
@@ -20,6 +20,9 @@ export const JACKS = [
   ['15+', '+15V', '#d33', 31, 'DC SUPPLY'], ['15C', 'COM', '#222', 33, 'DC SUPPLY'], ['15-', '−15V', '#36c', 35, 'DC SUPPLY'],
   ['DV', 'V Ω', '#d33', 39, 'MULTIMETER'], ['DC', 'COM', '#222', 41, 'MULTIMETER'], ['DA', 'mA', '#d33', 43, 'MULTIMETER'],
 ];
+// Centre the jack panel over the breadboard (jack positions are only drawn; wires refer to jacks by name).
+const JACK_SHIFT = (COLS - 1) / 2 - (Math.min(...JACK_LIST.map((j) => j[3])) + Math.max(...JACK_LIST.map((j) => j[3]))) / 2;
+export const JACKS = JACK_LIST.map(([n, l, c, gx, g]) => [n, l, c, gx + JACK_SHIFT, g]);
 export const JACK_BY_NAME = Object.fromEntries(JACKS.map((j) => [j[0], { name: j[0], label: j[1], color: j[2], gx: j[3], gy: JACK_Y, group: j[4] }]));
 // Jacks tied to mains earth (BNC shells of the generator and scope, supply earth post)
 export const EARTHED = ['FG-', 'CH1G', 'CH2G', 'EARTH'];
