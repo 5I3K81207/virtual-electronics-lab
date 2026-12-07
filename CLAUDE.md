@@ -1,4 +1,4 @@
-# Virtual Electrical Lab — notes for Claude
+# Virtual Electronics Lab — notes for Claude
 
 Zero-dependency ES-module web app. `npm start` serves it on http://localhost:5173; `npm test` runs node:test checks.
 Keep it dependency-free unless the user asks otherwise.

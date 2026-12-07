@@ -1,5 +1,5 @@
 {
-  "name": "virtual-electrical-lab",
+  "name": "virtual-electronics-lab",
   "version": "2.0.0",
   "description": "Browser electrical & electronics lab: breadboard, ~90 components, bench instruments, and a real circuit simulator (MNA + Newton-Raphson). Zero dependencies.",
   "type": "module",

@@ -1,6 +1,6 @@
-# Virtual Electrical Lab
+# Virtual Electronics Lab
 
-A browser-based electrical and electronics lab bench. You wire real-looking parts on a breadboard and measure the
+A browser-based electronics lab bench. You wire real-looking parts on a breadboard and measure the
 circuit with an oscilloscope, function generator, DC supply and multimeter. Every reading comes from a circuit
 simulator (modified nodal analysis with Newton-Raphson), so circuits behave the way you built them, mistakes included.
 
