@@ -169,8 +169,8 @@ class App {
   frame(now) {
     const realDt = Math.min(0.1, (now - this.lastFrame) / 1000); this.lastFrame = now;
     if (!this.paused && this.net) {
-      const c = this.net.circuit, dt = this.chooseDt(), sweep = this.inst.scope.tdiv * 10;
-      const target = Math.max(sweep * 1.2, realDt); // aim for real time; the frame budget caps heavy circuits
+      const c = this.net.circuit, dt = this.chooseDt();
+      const target = realDt + (this.lag || 0); // real time, like a real bench: slow sweeps draw across the screen as they happen; the frame budget caps heavy circuits
       const t0 = c.t, start = performance.now(), coup = this.inst.scope.ch.map((x) => x.coupling);
       const { ch1, ch2, dmm } = this.net;
       let steps = 0;
@@ -180,6 +180,7 @@ class App {
         steps++;
         if ((steps & 63) === 0 && performance.now() - start > FRAME_BUDGET_MS) break;
       }
+      this.lag = Math.max(-0.1, Math.min(0.1, target - (c.t - t0))); // carry the remainder so long steps stay locked to the clock
       this.simRate = 0.9 * this.simRate + 0.1 * ((c.t - t0) / Math.max(realDt, 1e-3));
       this.stepsPerFrame = steps;
     }

@@ -3,6 +3,7 @@
 A browser-based electronics lab bench. You wire real-looking parts on a breadboard and measure the
 circuit with an oscilloscope, function generator, DC supply and multimeter. Every reading comes from a circuit
 simulator (modified nodal analysis with Newton-Raphson), so circuits behave the way you built them, mistakes included.
+The simulation runs in real time (the status bar shows the speed; very heavy circuits run slower).
 
 There are no dependencies and no build step: plain ES modules in the browser.
 
@@ -19,7 +20,7 @@ You need Node 18 or newer. Any static file server works too, because the app is 
 
 | Instrument | What it does |
 |---|---|
-| Oscilloscope (2 ch) | V/div, position, DC/AC/GND coupling, time/div, horizontal position, trigger source, slope, level and auto/normal/single modes, run/stop, Autoset, X-Y, CH1−CH2, time and voltage cursors, measurements (Vpp, average, RMS, frequency). 1 MΩ inputs, earthed ground clips. |
+| Oscilloscope (2 ch) | Live display: fast time bases show a steady triggered trace with a phosphor glow and afterglow; slower ones draw each sweep across the screen with a beam dot; from 100 ms/div (Auto) the trace rolls in from the right. V/div, position, DC/AC/GND coupling, time/div, horizontal position, trigger source, slope, level and auto/normal/single modes, run/stop, Autoset, X-Y, CH1−CH2, time and voltage cursors, measurements (Vpp, average, RMS, frequency). 1 MΩ inputs, earthed ground clips. |
 | Function generator | Sine, square, triangle, ramp, pulse and DC. Frequency, amplitude, offset, duty, phase, High-Z/50 Ω load setting. 50 Ω output, earthed GND. |
 | DC power supply | 2 × 0–30 V with current limit (CV/CC indicators), independent or series-tracking (±V), plus fixed +5 V and ±15 V. Outputs float until you wire them. |
 | Multimeter | DC/AC volts (true RMS), DC/AC mA (0.1 Ω shunt, 400 mA fuse that blows), ohms (autorange), diode test and continuity. |

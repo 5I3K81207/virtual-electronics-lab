@@ -6,7 +6,7 @@ export class Recorder {
     this.head = 0; this.len = 0;
     this.hp = [{ y: 0, x: 0 }, { y: 0, x: 0 }];
   }
-  clear() { this.head = 0; this.len = 0; this.hp = [{ y: 0, x: 0 }, { y: 0, x: 0 }]; }
+  clear() { this.gen = (this.gen || 0) + 1; this.head = 0; this.len = 0; this.hp = [{ y: 0, x: 0 }, { y: 0, x: 0 }]; }
   // coupling: 'DC' | 'AC' (10 Hz high-pass, like the scope's input capacitor) | 'GND'
   push(t, v1, v2, meter, coup, dt) {
     const vals = [v1, v2].map((v, k) => {

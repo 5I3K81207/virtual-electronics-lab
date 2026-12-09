@@ -13,6 +13,7 @@ export class Scope {
     this.app = app; this.S = app.inst.scope; this.trace = null; this.status = 'AUTO';
     this.canvas = h('canvas', { width: W * devicePixelRatio, height: H * devicePixelRatio, style: `width:${W}px;height:${H}px` });
     this.ctx = this.canvas.getContext('2d'); this.ctx.scale(devicePixelRatio, devicePixelRatio);
+    this.glow = []; // recent screens for the phosphor afterglow: [{ tr, at }]
     this.meas = h('div', { class: 'meas' });
     this.build(root);
     this.bindCursorDrag();
@@ -64,47 +65,93 @@ export class Scope {
   refresh() { this.refreshers.forEach((r) => r.refresh && r.refresh()); }
 
   // ---------- acquisition ----------
+  // Three ways of showing the signal, picked like a digital bench scope does:
+  //  • ROLL  (auto trigger, ≥ 100 ms/div): the trace scrolls in from the right as it is measured.
+  //  • sweep (one screen takes longer than ~0.12 s of real time): after each trigger the trace draws
+  //    across the screen with a beam dot, and the previous sweep stays dimmed ahead of the beam.
+  //  • fast  (shorter screens): every frame shows the latest complete triggered screen.
   acquire() {
     const S = this.S, rec = this.app.recorder;
+    if (rec.gen !== this.gen) { this.gen = rec.gen; this.reset(); }
     if (!S.run || rec.len < 4) { if (!S.run) this.status = 'STOP'; return; }
     const Hs = S.tdiv * NX, pre = (5 + S.hpos) / 10;
-    const src = S.trig.src === 0 ? rec.a : rec.b, lvl = S.trig.level, rise = S.trig.slope === 'rise';
+    const key = [Hs, pre, S.trig.src, S.trig.level, S.trig.slope, S.trig.mode, S.xy].join();
+    if (key !== this.key) { this.key = key; this.sw = null; this.prev = null; this.armedAt = rec.tEnd; }
+    const rate = Math.max(this.app.simRate || 1, 1e-6);
+    if (S.trig.mode === 'auto' && S.tdiv >= 0.1 && !S.xy) { // roll
+      this.sw = null; this.prev = null;
+      this.trace = this.capture(rec.tEnd - Hs, Hs, false); this.trace.roll = true; this.status = 'ROLL'; return;
+    }
+    if (Hs / rate > 0.12 && !S.xy) return this.sweep(Hs, pre);
+    this.sw = null; this.prev = null; this.fast(Hs, pre);
+  }
+  reset() { this.sw = null; this.prev = null; this.trace = null; this.armedAt = 0; }
+  crosses(v0, v1) { const l = this.S.trig.level; return this.S.trig.slope === 'rise' ? v0 < l && v1 >= l : v0 > l && v1 <= l; }
+  at(k, src) { // interpolated trigger time between samples k-1 and k
+    const rec = this.app.recorder, i = rec.idx(k), j = rec.idx(k - 1), v0 = src[j], v1 = src[i];
+    return rec.t[j] + ((this.S.trig.level - v0) / (v1 - v0 || 1)) * (rec.t[i] - rec.t[j]);
+  }
+  firstIndexAfter(t) { const rec = this.app.recorder; let lo = 0, hi = rec.len - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (rec.t[rec.idx(m)] < t) lo = m + 1; else hi = m; } return lo; }
+
+  fast(Hs, pre) { // the newest trigger that has a complete screen after it
+    const S = this.S, rec = this.app.recorder, src = S.trig.src === 0 ? rec.a : rec.b;
     const tEnd = rec.tEnd, tStart = rec.tStart;
     let tt = null;
     for (let k = rec.len - 1; k >= 1; k--) {
-      const i = rec.idx(k), j = rec.idx(k - 1), t = rec.t[i];
+      const t = rec.t[rec.idx(k)];
       if (t + Hs * (1 - pre) > tEnd) continue;
       if (t - Hs * pre < tStart) break;
-      const v0 = src[j], v1 = src[i];
-      if (rise ? v0 < lvl && v1 >= lvl : v0 > lvl && v1 <= lvl) {
-        tt = rec.t[j] + ((lvl - v0) / (v1 - v0 || 1)) * (t - rec.t[j]); break;
-      }
+      if (this.crosses(src[rec.idx(k - 1)], src[rec.idx(k)])) { tt = this.at(k, src); break; }
     }
     const mode = S.trig.mode;
     if (tt === null) {
-      if (mode === 'auto') { if (tEnd - tStart < Hs * 0.2) return; this.capture(Math.max(tStart, tEnd - Hs), Hs, false); this.status = 'AUTO'; }
+      if (mode === 'auto') { if (tEnd - tStart < Hs * 0.2) return; this.trace = this.capture(Math.max(tStart, tEnd - Hs), Hs, false); this.status = 'AUTO'; }
       else this.status = 'WAIT';
       return;
     }
     if (mode === 'single' && !this.armed) { this.status = 'STOP'; return; }
-    this.capture(tt - Hs * pre, Hs, true);
+    this.trace = this.capture(tt - Hs * pre, Hs, true);
     this.status = "TRIG'D";
     if (mode === 'single') { this.armed = false; S.run = false; this.refresh(); }
   }
 
+  sweep(Hs, pre) {
+    const S = this.S, rec = this.app.recorder, src = S.trig.src === 0 ? rec.a : rec.b, mode = S.trig.mode;
+    const tEnd = rec.tEnd, tStart = rec.tStart;
+    if (this.sw && tEnd >= this.sw.t0 + Hs) { // the sweep reached the right edge: it becomes the reference screen
+      this.prev = this.trace = this.capture(this.sw.t0, Hs, this.sw.trig);
+      this.armedAt = this.sw.t0 + Hs; this.sw = null;
+      if (mode === 'single') { this.armed = false; S.run = false; this.status = 'STOP'; this.refresh(); return; }
+    }
+    if (!this.sw) { // re-armed: wait for the first trigger after the last sweep
+      if (mode === 'single' && !this.armed) { this.status = 'STOP'; return; }
+      let tt = null;
+      for (let k = Math.max(1, this.firstIndexAfter(Math.max(this.armedAt || 0, tStart + Hs * Math.max(pre, 0)))); k < rec.len; k++)
+        if (this.crosses(src[rec.idx(k - 1)], src[rec.idx(k)])) { tt = this.at(k, src); break; }
+      // Auto free-runs once a screen's worth of time passes without a trigger
+      if (tt !== null) { this.sw = { t0: tt - Hs * pre, trig: true }; this.status = "TRIG'D"; }
+      else if (mode === 'auto' && tEnd - (this.armedAt || tStart) > Math.max(Hs, 0.05)) { this.sw = { t0: tEnd, trig: false }; this.status = 'AUTO'; }
+      else { // between sweeps: keep showing TRIG'D unless the trigger has been missing for a whole screen
+        if (this.status !== "TRIG'D" || tEnd - (this.armedAt || tStart) > Math.max(Hs, 0.05)) this.status = mode === 'auto' ? 'AUTO' : 'WAIT';
+        return;
+      }
+    }
+    const live = this.capture(this.sw.t0, Hs, this.sw.trig);
+    live.beam = Math.max(0, Math.min(Hs, tEnd - this.sw.t0));
+    this.live = live;
+    if (!this.prev) this.trace = live; // nothing complete yet: measure what there is
+  }
+
   capture(t0, Hs, trig) {
     const rec = this.app.recorder;
-    let first = 0; // binary search on time (monotonic)
-    let lo = 0, hi = rec.len - 1;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (rec.t[rec.idx(m)] < t0) lo = m + 1; else hi = m; }
-    first = Math.max(0, lo - 1);
+    const first = Math.max(0, this.firstIndexAfter(t0) - 1);
     const t = [], a = [], b = [];
     for (let k = first; k < rec.len; k++) {
       const i = rec.idx(k), ti = rec.t[i];
-      if (ti > t0 + Hs) { t.push(ti - t0); a.push(rec.a[i]); b.push(rec.b[i]); break; }
       t.push(ti - t0); a.push(rec.a[i]); b.push(rec.b[i]);
+      if (ti > t0 + Hs) break;
     }
-    this.trace = { t, a, b, Hs, trig };
+    return { t, a, b, Hs, trig };
   }
 
   // ---------- drawing ----------
@@ -119,22 +166,43 @@ export class Scope {
     for (let i = 0; i <= NX * 5; i++) { g.beginPath(); g.moveTo(i * DIV / 5, H / 2 - 3); g.lineTo(i * DIV / 5, H / 2 + 3); g.stroke(); }
     for (let i = 0; i <= NY * 5; i++) { g.beginPath(); g.moveTo(W / 2 - 3, i * DIV / 5); g.lineTo(W / 2 + 3, i * DIV / 5); g.stroke(); }
 
-    const tr = this.trace;
     const yOf = (v, k) => H / 2 - (v / S.ch[k].vdiv + S.ch[k].pos) * DIV;
-    if (tr && tr.t.length > 1) {
+    const series = (tr) => {
+      const out = [];
+      if (S.ch[0].on) out.push([tr.a, 0, COL[0]]);
+      if (S.ch[1].on) out.push([tr.b, 1, COL[1]]);
+      if (S.math) out.push([tr.a.map((v, i) => v - tr.b[i]), 0, MATH]);
+      return out;
+    };
+    const sweeping = this.sw && this.live && !S.xy;
+    // the previous sweep, dimmed, ahead of the beam
+    if (sweeping && this.prev) {
+      const bx = this.live.beam * (W / this.live.Hs);
+      g.save(); g.beginPath(); g.rect(bx + 3, 0, W - bx, H); g.clip(); g.globalAlpha = 0.32;
+      for (const [arr, k, col] of series(this.prev)) this.plot(g, this.prev, arr, (v) => yOf(v, k), col, false);
+      g.restore();
+    }
+    // phosphor: the newest screen glows; screens from the last ~150 ms fade out behind it, so changes leave an afterglow
+    const tr = sweeping ? this.live : this.trace, now = performance.now();
+    if (S.run) {
+      if (tr && tr !== this.glow[this.glow.length - 1]?.tr) this.glow.push({ tr, at: now });
+      while (this.glow.length && (now - this.glow[0].at > 150 || this.glow.length > 12)) this.glow.shift();
+    }
+    const paint = (t, alpha, glow) => {
+      if (!t || t.t.length < 2) return;
+      g.save(); g.globalAlpha = alpha;
       if (S.xy) {
-        g.fillStyle = COL[0];
-        for (let i = 0; i < tr.t.length; i++) {
-          const x = W / 2 + (tr.a[i] / S.ch[0].vdiv + S.ch[0].pos) * DIV, y = yOf(tr.b[i], 1);
-          g.fillRect(x - 1, y - 1, 2, 2);
-        }
-      } else {
-        const series = [];
-        if (S.ch[0].on) series.push([tr.a, 0, COL[0]]);
-        if (S.ch[1].on) series.push([tr.b, 1, COL[1]]);
-        if (S.math) series.push([tr.a.map((v, i) => v - tr.b[i]), 0, MATH]);
-        for (const [arr, k, col] of series) this.plot(tr, arr, (v) => yOf(v, k), col);
-      }
+        g.fillStyle = COL[0]; if (glow) { g.shadowColor = COL[0]; g.shadowBlur = 4; }
+        for (let i = 0; i < t.t.length; i++) g.fillRect(W / 2 + (t.a[i] / S.ch[0].vdiv + S.ch[0].pos) * DIV - 1, yOf(t.b[i], 1) - 1, 2, 2);
+      } else for (const [arr, k, col] of series(t)) this.plot(g, t, arr, (v) => yOf(v, k), col, glow);
+      g.restore();
+    };
+    if (!tr?.roll && !sweeping) for (const e of this.glow) if (e.tr !== tr) paint(e.tr, 0.45 * Math.exp(-(now - e.at) / 60), false);
+    paint(tr, 1, true);
+    if (sweeping && S.run && tr.t.length > 1) for (const [arr, k, col] of series(tr)) { // the beam, at the newest sample
+      const x = tr.beam * (W / tr.Hs), y = Math.max(0, Math.min(H, yOf(arr[arr.length - 1], k)));
+      g.shadowColor = col; g.shadowBlur = 10; g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); g.shadowBlur = 0;
     }
     // markers
     g.font = '11px ui-monospace, Menlo, monospace';
@@ -155,21 +223,22 @@ export class Scope {
     this.updateMeasurements();
   }
 
-  plot(tr, arr, yOf, col) {
-    const g = this.ctx, n = tr.t.length, sx = W / tr.Hs;
-    g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath();
+  plot(g, tr, arr, yOf, col, glow) {
+    const n = tr.t.length, sx = W / tr.Hs;
+    g.strokeStyle = col; g.lineWidth = 1.5; g.lineJoin = 'round'; g.beginPath();
     if (n < W * 3) {
       for (let i = 0; i < n; i++) { const x = tr.t[i] * sx, y = yOf(arr[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }
     } else { // peak-detect decimation: one vertical span per pixel column
-      let col = -1, mn = 0, mx = 0, started = false;
-      const flush = () => { if (col < 0) return; const y1 = yOf(mn), y2 = yOf(mx); if (!started) { g.moveTo(col, y1); started = true; } else g.lineTo(col, y1); g.lineTo(col, y2); };
+      let c = -1, mn = 0, mx = 0, started = false;
+      const flush = () => { if (c < 0) return; const y1 = yOf(mn), y2 = yOf(mx); if (!started) { g.moveTo(c, y1); started = true; } else g.lineTo(c, y1); g.lineTo(c, y2); };
       for (let i = 0; i < n; i++) {
-        const c = Math.round(tr.t[i] * sx), v = arr[i];
-        if (c !== col) { flush(); col = c; mn = mx = v; } else { if (v < mn) mn = v; if (v > mx) mx = v; }
+        const cc = Math.round(tr.t[i] * sx), v = arr[i];
+        if (cc !== c) { flush(); c = cc; mn = mx = v; } else { if (v < mn) mn = v; if (v > mx) mx = v; }
       }
       flush();
     }
-    g.stroke();
+    if (glow) { g.shadowColor = col; g.shadowBlur = 7; }
+    g.stroke(); g.shadowBlur = 0;
   }
 
   drawCursors(g) {
