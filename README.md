@@ -111,4 +111,4 @@ Then add a test in `test/engine.test.js` that checks the part against a hand cal
 
 ## License
 
-MIT
+No licence is granted: all rights reserved. Do not copy, modify or redistribute this code without permission.
