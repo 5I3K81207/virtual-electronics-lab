@@ -474,22 +474,25 @@ export class LDO {
   reject() { this.eLast = this.eAcc; }
 }
 
-// Logic output pin: Thevenin source f·(V(hi) − V(lo)) behind R, drawn from the hi rail and returned to lo, so the current
-// it sources or sinks shows up on the board's supply. getF(c) → 0…1, or null for high impedance (input / unpowered).
+// Logic or analog output pin: a Thevenin source f·(V(hi) − V(lo)) behind R, referred to lo. getF(c) → 0…1, or null for high
+// impedance (input / unpowered). The current it sources is drawn from the hi rail (as of the last step, so the stamp stays
+// linear) and returned to lo, so it shows up on the board's supply; an unloaded pin draws nothing, whatever f is.
 export class PinDrive {
-  constructor(hi, pin, lo, R, getF) { Object.assign(this, { hi, pin, lo, R, getF }); this.f = null; }
+  constructor(hi, pin, lo, R, getF) { Object.assign(this, { hi, pin, lo, R, getF }); this.f = null; this.iSrc = 0; this.iNow = 0; }
   stamp(c) {
     const f = (this.f = this.getF(c));
-    if (f === null || f === undefined) return;
-    const G = 1 / this.R;
-    if (f > 0) c.G(this.hi, this.pin, G * f);
-    if (f < 1) c.G(this.pin, this.lo, G * (1 - f));
+    if (f === null || f === undefined) { this.iNow = 0; return; }
+    const G = 1 / this.R, fG = f * G;
+    c.G(this.pin, this.lo, G);
+    c.row(this.pin, 0, [this.hi, -fG, this.lo, fG]); // f·G·(V(hi) − V(lo)) pushed into the pin…
+    c.row(this.lo, 0, [this.hi, fG, this.lo, -fG]);  // …taken from lo
+    c.I(this.hi, this.lo, this.iSrc);                 // sourced current drawn from the rail instead
   }
+  accept(c) { this.iSrc = Math.max(0, this.current(c)); }
   // current out of the pin into the outside circuit (positive = sourcing)
   current(c) {
     const f = this.f; if (f === null || f === undefined) return 0;
-    const G = 1 / this.R;
-    return G * f * (c.v(this.hi) - c.v(this.pin)) - G * (1 - f) * (c.v(this.pin) - c.v(this.lo));
+    return (f * (c.v(this.hi) - c.v(this.lo)) - (c.v(this.pin) - c.v(this.lo))) / this.R;
   }
 }
 

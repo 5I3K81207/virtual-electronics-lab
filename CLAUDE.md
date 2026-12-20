@@ -28,7 +28,9 @@ Keep it dependency-free unless the user asks otherwise.
   earthed through 1 Ω on USB (the host is earthed) or 1 MΩ otherwise, so a floating board stays well conditioned.
   `els.live(props)` may return false to ask for a full rebuild (e.g. a model or power change).
 - `LDO` (elements.js) only sources current; its error voltage is limited like a diode junction, and in current limit its slope is
-  floored (chord step). `PinDrive` is a logic output: f·V(rail) behind R, current drawn from the rail, f = null for high-Z.
+  floored (chord step). `PinDrive` is a logic or analog output: a Thevenin source f·V(rail) behind R referred to GND, its sourced
+  current (from the last step) drawn from the rail; f = null for high-Z. Don't model outputs as a rail-to-GND divider: at a
+  fractional f that draws a large idle current.
 - TTL chips are specs in `CHIPS` (parts.js) run by the generic `Digital` element: inputs read the previous step,
   `fn(I, S)` returns outputs by pin number, state `S` holds numbers only. Edges are ignored for 3 steps after power-up.
 - Behavioural devices with state (thyristors, relay, UJT, fuse, 555) change state in `accept()`, so the change applies
@@ -69,7 +71,9 @@ Keep it dependency-free unless the user asks otherwise.
   The inspector (`#props`) floats over the board's top right while placing or editing; otherwise it is the experiment-notes pill
   or hidden. Toolbar icons are inline SVG in `ICON` (app.js); run / pause / stop go through `setRun()`. Shortcuts live in the status bar,
   generated in `bindTopbar` from `KEYS` so they read ⌘ on macOS and Ctrl elsewhere. Clear keeps the instruments; New loads 'Blank board'.
-  The experiments menu groups examples by `EXAMPLE_GROUPS` (examples.js); add a new example to a group there.
+  The experiments menu groups examples by `EXAMPLE_GROUPS` (examples.js); add a new example to a group there. An example's `inst`
+  may set `scope.hmode` ('sweep' for fast single events; it opens in Roll otherwise) and `dmm.mode`. Give slow or static examples a
+  slow timebase (e.g. 0.2 s/div): the time step follows the scope, and 200 µs/div makes the simulation crawl.
   Parts are picked from a macOS-style dock floating at the bottom of the board (`buildDock` in app.js): one tile per entry in `GROUPS` (parts.js), with a line glyph
   in `DOCK_GLYPHS`. Hovering a tile opens a stack (`#stack`, fixed over the page) listing the group's parts under their `cat`
   sub-headings. A new group needs a glyph. `board.bottomPad` keeps `fit()` clear of the dock.

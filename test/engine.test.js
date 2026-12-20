@@ -649,3 +649,36 @@ test('every microcontroller and module builds, simulates and reports a check', (
     if (PARTS[t].props.some((q) => q.key === 'usb')) assert.ok(r.on, `${t} should run from USB: ${texts(r)}`);
   }
 });
+
+// ---- microcontroller and module examples ----
+function exBench(name) {
+  const { state, inst } = exampleState(name), net = buildCircuit(state, inst), c = net.circuit;
+  const V = (h) => c.v(net.nodeOfHole(h)), jack = (j) => state.wires.find((w) => w.a === j).b;
+  const check = (type) => net.partEls[state.parts.find((p) => p.type === type).id].els.check();
+  return { c, V, jack, check, run: (t, dt = 2e-4) => { while (c.t < t) c.step(dt); } };
+}
+
+test('PinDrive at a fractional level draws only its load current from the rail', () => {
+  const c = new Circuit(), rail = c.newNode(), pin = c.newNode();
+  const src = c.add(new E.NortonSource(rail, 0, 1, () => 5)); // 1 Ω source: any idle current would sag the rail
+  c.add(new E.PinDrive(rail, pin, 0, 1, () => 0.05)); c.add(new E.Resistor(pin, 0, 1e6));
+  c.finalize(); for (let k = 0; k < 5; k++) c.step(1e-5);
+  near(c.v(pin), 0.25, 1e-3, '0.05 × 5 V'); near(c.v(rail), 5, 1e-3, 'rail not loaded');
+});
+
+test('examples: LM35 reads 10 mV/°C, ACS712 reads 2.5 V + 0.185 V/A, Nano rail undisturbed', () => {
+  const t = exBench('Temperature sensor (LM35-type) on A0'); t.run(0.05);
+  near(t.V(t.jack('DV')) - t.V(t.jack('DC')), 0.25, 0.002, 'LM35 at 25 °C');
+  near(t.V('b21') - t.V('b23'), 4.96, 0.03, 'Nano 5 V'); assert.equal(t.check('modLm35').lvl, 'ok');
+  const a = exBench('Current sensor (ACS712-type) on a lamp'); a.run(0.05);
+  const out = a.V(a.jack('DV')) - a.V(a.jack('DC'));
+  assert.ok(out > 2.55 && out < 2.6, `OUT ${out}: a 5 W lamp at 12 V draws ~0.42 A → 2.5 + 0.077 V`); assert.equal(a.check('modAcs712').lvl, 'ok');
+});
+
+test('examples: LED without a resistor is flagged; the 1k/2k divider keeps a 5 V echo at 3.3 V', () => {
+  const m = exBench('Mistake: LED without a series resistor'); m.run(0.01);
+  const r = m.check('mcuNano'); assert.equal(r.lvl, 'bad'); assert.match(r.checks[0][1], /D13 sourcing .* absolute maximum/);
+  const d = exBench('5 V sensor into a 3.3 V board (divider)');
+  let hi = 0; while (d.c.t < 0.12) { d.c.step(5e-6); hi = Math.max(hi, d.V('e46')); }
+  near(hi, d.V('a10') * 2 / 3, 0.15, 'divided echo'); assert.equal(d.check('mcuEsp32d').lvl, 'ok');
+});

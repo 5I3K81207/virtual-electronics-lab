@@ -23,6 +23,8 @@ export function exampleState(name) {
     if (o.scope.tdiv) inst.scope.tdiv = o.scope.tdiv;
     if (o.scope.vdiv) o.scope.vdiv.forEach((v, i) => (inst.scope.ch[i].vdiv = v));
     if (o.scope.trig) Object.assign(inst.scope.trig, o.scope.trig);
+    if (o.scope.hmode) inst.scope.hmode = o.scope.hmode;
   }
+  if (o.dmm) Object.assign(inst.dmm, o.dmm);
   return { state: { parts, wires }, inst, note: ex.note || '' };
 }

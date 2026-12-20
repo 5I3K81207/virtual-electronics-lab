@@ -116,6 +116,83 @@ export const EXAMPLES = {
     inst: { scope: { tdiv: 0.2, vdiv: [2, 2], trig: { src: 0, level: 2.5 } } },
   },
 
+  'Mistake: LED without a series resistor': {
+    note: 'The Nano drives D13 HIGH straight into a red LED. Nothing limits the current but the pin itself, so the connection check flags D13 far above its 40 mA absolute maximum, which would damage the chip. Fix it: delete the wire from D13 and put a 330 Ω resistor in its place (see "Microcontroller: blink an LED").',
+    parts: [P('mcuNano', 'c10', 0, { testPin: 'D13', pattern: 'HIGH' }), P('led', 'b40', 0, { color: 'red' })],
+    wires: [W('b10', 'a40', 'yellow'), W('a41', 'a23', 'black')],
+    inst: { scope: { tdiv: 0.2, vdiv: [2, 2], trig: { src: 0, level: 2.5 } } },
+  },
+
+  'Pi-type computer: GPIO17 blinks an LED': {
+    note: 'A 40-pin single-board computer on its own supply. GPIO17 (header pin 11) blinks at 1 Hz and drives an LED through 330 Ω to GND (pin 9) on the bottom rail. GPIO is 3.3 V and about 16 mA at most, so keep the resistor. CH1 = GPIO17: it swings 0 to 3.3 V, not 5 V.',
+    parts: [P('sbc40', 'e10', 0, { testPin: 'GPIO17', pattern: 'Blink 1 Hz' }), P('resistor', 'i35', 0, { R: '330' }), P('led', 'j39', 0, { color: 'green' })],
+    wires: [W('h15', 'h35', 'yellow'), W('h40', 'b-40', 'black'), W('h14', 'b-14', 'black'), W('CH1', 'g15', 'yellow'), W('CH1G', 'b-30', 'black')],
+    inst: { scope: { tdiv: 0.2, vdiv: [1, 1], trig: { src: 0, level: 1.6 } } },
+  },
+
+  'Relay module switches a 12 V lamp': {
+    note: 'The Nano powers an active-LOW relay module from its 5 V pin; test pin D7 blinks at 1 Hz into IN. While IN is LOW the coil pulls in and COM joins NO, lighting a 12 V, 5 W lamp from CH1 of the bench supply. The lamp circuit stays separate from the Nano: only the module joins them. CH1 = IN.',
+    parts: [P('mcuNano', 'c10', 0, { testPin: 'D7', pattern: 'Blink 1 Hz' }), P('modRelay', 'a40'), P('lamp', 'c44', 0, { V: '12', W: '5' })],
+    wires: [W('b21', 'b40', 'red'), W('b23', 'b41', 'black'), W('h15', 'b42', 'yellow'), W('P1+', 'b45', 'red'), W('b47', 'P1-', 'black'),
+      W('CH1', 'd42', 'yellow'), W('CH1G', 'd41', 'black')],
+    inst: { psu: { ch1: { v: 12, i: 1 } }, scope: { tdiv: 0.2, vdiv: [2, 2], trig: { src: 0, level: 2.5 } } },
+  },
+
+  'Level shifter: 3.3 V GPIO to 5 V logic': {
+    note: 'A Pi-type computer (3.3 V GPIO) talks to 5 V logic through a 4-channel MOSFET level shifter. LV = 3.3 V and HV = 5 V from the header, grounds joined. GPIO17 blinks into LV1; HV1 follows between 0 and 5 V. CH1 = LV1 (3.3 V), CH2 = HV1 (5 V). Try swapping LV and HV: the check notices.',
+    parts: [P('sbc40', 'e10', 0, { testPin: 'GPIO17', pattern: 'Blink 1 Hz' }), P('modShifter', 'c30')],
+    wires: [W('a10', 'a32', 'red'), W('a12', 'a33', 'black'), W('j10', 'j32', 'orange'), W('j14', 'j33', 'black'), W('j15', 'j30', 'yellow'),
+      W('CH1', 'i30', 'yellow'), W('CH2', 'a30', 'cyan'), W('CH1G', 'b33', 'black')],
+    inst: { scope: { tdiv: 0.2, vdiv: [2, 2], trig: { src: 0, level: 1.6 } } },
+  },
+
+  '5 V sensor into a 3.3 V board (divider)': {
+    note: 'An ultrasonic ranger runs from the ESP32 board\'s VIN (5 V), so its Echo is a 5 V pulse: too much for a 3.3 V pin. A 1 kΩ / 2 kΩ divider brings it to 5 × 2/3 ≈ 3.3 V on D14. Test pin D13 blinks at 10 Hz into Trig. CH1 = Echo (5 V), CH2 = D14 (3.3 V). Delete the 2 kΩ resistor and the connection check flags D14.',
+    parts: [P('mcuEsp32d', 'b10', 0, { testPin: 'D13', pattern: 'Blink 10 Hz' }), P('modSonar', 'a40', 0, { cm: 50 }),
+      P('resistor', 'c42', 0, { R: '1k' }), P('resistor', 'd46', 0, { R: '2k' })],
+    wires: [W('a10', 'b40', 'red'), W('a11', 'b43', 'black'), W('a12', 'b41', 'yellow'), W('e50', 'c43', 'black'), W('b46', 'a14', 'green'),
+      W('CH1', 'e42', 'yellow'), W('CH2', 'e46', 'cyan')],
+    inst: { scope: { hmode: 'sweep', tdiv: 1e-3, vdiv: [2, 2], trig: { src: 0, level: 2.5 } } },
+  },
+
+  'Ultrasonic ranger: echo timing': {
+    note: 'The Nano powers the ranger from 5 V; test pin D2 blinks at 10 Hz into Trig, and each falling edge after a pulse of 10 µs or more starts a ping. Echo then stays HIGH for 58 µs per cm: 2.9 ms at 50 cm. Scroll over the ranger (or use the inspector) to change the distance and watch the pulse stretch. Echo also goes to D3. CH1 = Trig, CH2 = Echo (triggered on Echo).',
+    parts: [P('mcuNano', 'c10', 0, { testPin: 'D2', pattern: 'Blink 10 Hz' }), P('modSonar', 'a40', 0, { cm: 50 })],
+    wires: [W('b21', 'b40', 'red'), W('h20', 'b41', 'yellow'), W('b23', 'b43', 'black'), W('d42', 'h19', 'green'),
+      W('CH1', 'c41', 'yellow'), W('CH2', 'c42', 'cyan')],
+    inst: { scope: { hmode: 'sweep', tdiv: 1e-3, vdiv: [2, 2], trig: { src: 1, level: 2.5 } } },
+  },
+
+  'Temperature sensor (LM35-type) on A0': {
+    note: 'An LM35-type sensor runs from the Nano\'s 5 V and gives 10 mV per °C on VOUT, wired to A0. The multimeter reads VOUT: 0.250 V at 25 °C. Scroll over the sensor to change the temperature; at 100 °C it gives 1.00 V. A 10-bit ADC with a 5 V reference resolves about 0.5 °C.',
+    parts: [P('mcuNano', 'c10'), P('modLm35', 'a40', 0, { T: 25 })],
+    wires: [W('b21', 'b40', 'red'), W('b23', 'b42', 'black'), W('b41', 'b13', 'green'), W('DV', 'c41', 'red'), W('DC', 'c42', 'black')],
+    inst: { dmm: { mode: 'DCV' }, scope: { tdiv: 0.2, vdiv: [2, 2], trig: { src: 0, level: 1 } } },
+  },
+
+  'PIR motion sensor lights an LED': {
+    note: 'A PIR module runs from the fixed +5 V output; its OUT is a 3.3 V logic signal that goes HIGH while it sees motion. Here it drives an LED through 150 Ω. Double-click the sensor (or tick "Motion detected") to switch the motion off and on. CH1 = OUT.',
+    parts: [P('modPir', 'a40', 0, { motion: true }), P('resistor', 'c41', 0, { R: '150' }), P('led', 'd45', 0, { color: 'yellow' })],
+    wires: [W('5V+', 'b40', 'red'), W('5V-', 'b42', 'black'), W('EARTH', 'c42', 'green'), W('e46', 'e42', 'black'), W('CH1', 'd41', 'yellow')],
+    inst: { scope: { tdiv: 0.2, vdiv: [1, 1], trig: { src: 0, level: 1.6 } } },
+  },
+
+  'Joystick into two analog inputs': {
+    note: 'A 2-axis joystick is two 10 kΩ potentiometers across the Nano\'s 5 V: VRx goes to A0 and VRy to A1, each 2.5 V at rest. Scroll over the joystick (or use the inspector) to move it and watch CH1 (X) and CH2 (Y). Its push switch pulls D2 LOW; D2 is set as an input with pull-up, so press and hold the stick and the check reports it.',
+    parts: [P('mcuNano', 'c10', 0, { testPin: 'D2', pattern: 'Input with pull-up' }), P('modJoystick', 'a40')],
+    wires: [W('b23', 'b40', 'black'), W('b21', 'b41', 'red'), W('b42', 'b13', 'green'), W('b43', 'b14', 'blue'), W('b44', 'h20', 'yellow'),
+      W('CH1', 'c42', 'yellow'), W('CH2', 'c43', 'cyan')],
+    inst: { scope: { tdiv: 0.2, vdiv: [1, 1], trig: { src: 0, level: 2.5 } } },
+  },
+
+  'Current sensor (ACS712-type) on a lamp': {
+    note: 'A 12 V, 5 W lamp draws about 0.42 A from CH1 of the bench supply; the current flows through the sensor from IP+ to IP−, isolated from its output. The sensor runs from the fixed +5 V, so OUT = 2.5 V + 0.185 V/A × I ≈ 2.58 V on the multimeter. CH1 shows OUT: the spike at switch-on is the cold filament drawing several times its running current. Turn down CH1 of the supply and the reading falls towards 2.5 V.',
+    parts: [P('modAcs712', 'a50'), P('lamp', 'c58', 0, { V: '12', W: '5' })],
+    wires: [W('P1+', 'b50', 'red'), W('b51', 'b58', 'orange'), W('b61', 'P1-', 'black'), W('5V+', 'b53', 'red'), W('5V-', 'b55', 'black'),
+      W('EARTH', 'd55', 'green'), W('DV', 'c54', 'red'), W('DC', 'c55', 'black'), W('CH1', 'd54', 'yellow')],
+    inst: { psu: { ch1: { v: 12, i: 3 } }, dmm: { mode: 'DCV' }, scope: { tdiv: 0.2, vdiv: [0.5, 2], trig: { src: 0, level: 2.6 } } },
+  },
+
   '7805 voltage regulator': {
     note: 'Supply CH1 → 7805 → 100 Ω load. The output holds 5.00 V for any input above about 7 V; below that the regulator drops out (output ≈ input − 2 V). Turn the supply from 5 V to 15 V; the multimeter reads the output.',
     parts: [P('reg78', 'b20', 0, { V: '5' }), P('resistor', 'd22', 0, { R: '100' })],
@@ -177,6 +254,9 @@ export const EXAMPLE_GROUPS = [
   ['Amplifiers & filters', ['Common-emitter amplifier', 'Inverting op-amp amplifier (gain −10)',
     'Non-inverting op-amp amplifier (gain 11)', 'RC low-pass filter (frequency response)']],
   ['Digital & timing', ['NAND gate truth table', '4-bit binary counter (74x93)', '555 astable (LED flasher)']],
-  ['Microcontrollers', ['Microcontroller: blink an LED']],
+  ['Microcontrollers', ['Microcontroller: blink an LED', 'Mistake: LED without a series resistor', 'Pi-type computer: GPIO17 blinks an LED',
+    'Relay module switches a 12 V lamp', 'Level shifter: 3.3 V GPIO to 5 V logic', '5 V sensor into a 3.3 V board (divider)']],
+  ['Sensors & modules', ['Ultrasonic ranger: echo timing', 'Temperature sensor (LM35-type) on A0', 'PIR motion sensor lights an LED',
+    'Joystick into two analog inputs', 'Current sensor (ACS712-type) on a lamp']],
   ['Power & measurement', ['7805 voltage regulator', 'MOSFET lamp switch', 'Wheatstone bridge', 'Three-phase star load (two-wattmeter method)']],
 ];

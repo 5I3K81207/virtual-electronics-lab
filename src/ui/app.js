@@ -99,6 +99,8 @@ class App {
       S.tdiv = F.tdiv; S.hpos = 0; S.run = true; S.xy = false; S.math = false;
       F.ch.forEach((c, i) => Object.assign(S.ch[i], c));
       Object.assign(S.trig, F.trig);
+      S.hmode = F.hmode; // every example opens in its own horizontal mode (Roll unless it asks for Sweep)
+      if (fresh.dmm.mode !== this.inst.dmm.mode) Object.assign(this.inst.dmm, { mode: fresh.dmm.mode, range: fresh.dmm.range });
     } else this.inst = fresh;
     this.sel = null;
     if (rebuild) this.afterChange(true);
