@@ -343,7 +343,7 @@ export const SPECS = {
   modDht: {
     name: 'Temperature/humidity module (DHT-type, 3-pin)', cat: 'Sensor modules', title: 'DHT22', color: '#1d4fae', h: 40,
     row: ['+', 'OUT', '−'], rails: { '+': 'vcc', '−': 'gnd' },
-    supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.0015]], limits: { vcc: [3.3, 5.5, 6] } },
+    supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.0015]], limits: { vcc: [3.3, 5.5, 6] }, brown: 2.9 },
     io: { maxIn: 'rel', pulls: { OUT: [10e3, 'vcc'] } },
     variants: { 'DHT22 (AM2302)': {}, 'DHT11': { title: 'DHT11', supply: { limits: { vcc: [3.0, 5.5, 6] } } } },
     blurb: 'Single-wire data with the 10 kΩ pull-up already on the module.',
@@ -351,7 +351,7 @@ export const SPECS = {
   modDhtBare: {
     name: 'Temperature/humidity sensor (DHT22-type, 4-pin)', cat: 'Sensor modules', title: 'DHT22', color: '#f2f2f0', dark: true, h: 44,
     row: ['VCC', 'DATA', 'NC', 'GND'], rails: { VCC: 'vcc', GND: 'gnd' },
-    supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.0015]], limits: { vcc: [3.3, 5.5, 6] } },
+    supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.0015]], limits: { vcc: [3.3, 5.5, 6] }, brown: 2.9 },
     io: { maxIn: 'rel', skip: ['NC'] }, needsHigh: { DATA: 'DATA idles low: the bare sensor needs a 4.7–10 kΩ pull-up from DATA to VCC.' },
     blurb: 'The bare sensor: add a 4.7–10 kΩ pull-up from DATA to VCC.',
   },
@@ -448,7 +448,7 @@ export const SPECS = {
     name: 'Current sensor module (ACS712-type)', cat: 'Sensor modules', title: 'ACS712', color: '#a32020', h: 44,
     row: ['IP+', 'IP−', 'VCC', 'OUT', 'GND'], xs: [0, 1, 3, 4, 5], rails: { VCC: 'vcc', GND: 'gnd' },
     supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.01]], limits: { vcc: [4.5, 5.5, 8] }, brown: 4 },
-    io: { analog: { 'IP+': 1e9, 'IP−': 1e9 } },
+    io: { skip: ['IP+', 'IP−'] }, // the isolated current path is not judged against the module's GND
     variants: { '5 A (185 mV/A)': { sens: 0.185, amax: 5 }, '20 A (100 mV/A)': { sens: 0.1, amax: 20 }, '30 A (66 mV/A)': { sens: 0.066, amax: 30 } },
     behave: (ctx, h, S) => {
       const a = h.pin('IP+'), b = h.pin('IP−'), Rs = 1.2e-3;
@@ -622,7 +622,7 @@ export const SPECS = {
     name: 'Relay module, 1 channel (5 V)', cat: 'Displays, input & power modules', title: 'RELAY', color: '#1d4fae', h: 52, deco: 'relay',
     row: ['VCC', 'GND', 'IN', 'NO', 'COM', 'NC'], xs: [0, 1, 2, 4, 5, 6], rails: { VCC: 'vcc', GND: 'gnd' },
     supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.002]], limits: { vcc: [4.5, 5.5, 6] }, brown: 3.5 },
-    io: { maxIn: 'rel', analog: { NO: 250, COM: 250, NC: 250 } },
+    io: { maxIn: 'rel', skip: ['NO', 'COM', 'NC'] }, // isolated contacts: not judged against the module's GND
     variants: { 'Active LOW (IN low = on)': { activeLow: true }, 'Active HIGH': { activeLow: false } },
     behave: (ctx, h, S) => {
       const vcc = h.rail('vcc'), inp = h.pin('IN'), st = { on: false };

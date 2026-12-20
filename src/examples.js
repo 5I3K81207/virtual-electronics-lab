@@ -155,6 +155,21 @@ export const EXAMPLES = {
     inst: { scope: { hmode: 'sweep', tdiv: 1e-3, vdiv: [2, 2], trig: { src: 0, level: 2.5 } } },
   },
 
+  'Smart irrigation: one zone (ESP32)': {
+    note: 'One irrigation zone. The ESP32 runs on USB; VIN (5 V) feeds the + rails and GND the − rails. Soil sensor → D34 (an ADC1 pin, so it still reads with Wi-Fi on): about 2.9 V dry, 1.4 V wet; scroll over the sensor to change the moisture. DHT11 data → D4, powered from 3V3 so its pull-up stays at 3.3 V. OLED on 5 V (its pull-ups go to its own 3.3 V regulator): SDA → D21, SCL → D22. 3V3, D4, D21 and D22 are on the side the board covers: on a real breadboard, plug those jumpers in before pressing the board in. No program runs: test pin D26 stands in for the firmware and blinks into the active-LOW relay; while it is LOW the pump (a 5 V DC motor) runs from CH1 of the bench supply. Only the relay joins the pump circuit to the ESP32; the supply\'s − is earthed so it has a reference. CH1 = D26, CH2 = soil AOUT.',
+    parts: [P('mcuEsp32d', 'b10', 0, { testPin: 'D26', pattern: 'Blink 1 Hz' }),
+      P('modSoil', 'a28', 0, { m: 0.3 }), P('modRelay', 'a36'), P('motor', 'j48', 0, { V: '5', rpm: '3000', Ra: '6', TL: '0.004' }),
+      P('modDht', 'j28', 0, { model: 'DHT11' }), P('modOled', 'j34')],
+    wires: [W('a10', 't+10', 'red'), W('a11', 't-11', 'black'),
+      W('b28', 't-27', 'black'), W('b29', 't+30', 'red'), W('b30', 'a21', 'green'),
+      W('b36', 't+35', 'red'), W('b37', 't-36', 'black'), W('b38', 'a16', 'yellow'),
+      W('P1+', 'b41', 'red'), W('b40', 'f48', 'orange'), W('f51', 'P1-', 'black'),
+      W('f28', 'i10', 'red'), W('f29', 'i14', 'blue'), W('f30', 'i11', 'black'),
+      W('t+4', 'b+4', 'red'), W('t-3', 'b-3', 'black'), W('f34', 'b-34', 'black'), W('f35', 'b+35', 'red'), W('f36', 'i23', 'white'), W('f37', 'i20', 'cyan'),
+      W('EARTH', 'g51', 'green'), W('CH1', 'c38', 'yellow'), W('CH2', 'c30', 'cyan'), W('CH1G', 't-26', 'black')],
+    inst: { psu: { ch1: { v: 5, i: 1 } }, scope: { tdiv: 0.2, vdiv: [1, 1], trig: { src: 0, level: 1.6 } } },
+  },
+
   'Ultrasonic ranger: echo timing': {
     note: 'The Nano powers the ranger from 5 V; test pin D2 blinks at 10 Hz into Trig, and each falling edge after a pulse of 10 µs or more starts a ping. Echo then stays HIGH for 58 µs per cm: 2.9 ms at 50 cm. Scroll over the ranger (or use the inspector) to change the distance and watch the pulse stretch. Echo also goes to D3. CH1 = Trig, CH2 = Echo (triggered on Echo).',
     parts: [P('mcuNano', 'c10', 0, { testPin: 'D2', pattern: 'Blink 10 Hz' }), P('modSonar', 'a40', 0, { cm: 50 })],
@@ -255,7 +270,8 @@ export const EXAMPLE_GROUPS = [
     'Non-inverting op-amp amplifier (gain 11)', 'RC low-pass filter (frequency response)']],
   ['Digital & timing', ['NAND gate truth table', '4-bit binary counter (74x93)', '555 astable (LED flasher)']],
   ['Microcontrollers', ['Microcontroller: blink an LED', 'Mistake: LED without a series resistor', 'Pi-type computer: GPIO17 blinks an LED',
-    'Relay module switches a 12 V lamp', 'Level shifter: 3.3 V GPIO to 5 V logic', '5 V sensor into a 3.3 V board (divider)']],
+    'Relay module switches a 12 V lamp', 'Level shifter: 3.3 V GPIO to 5 V logic', '5 V sensor into a 3.3 V board (divider)',
+    'Smart irrigation: one zone (ESP32)']],
   ['Sensors & modules', ['Ultrasonic ranger: echo timing', 'Temperature sensor (LM35-type) on A0', 'PIR motion sensor lights an LED',
     'Joystick into two analog inputs', 'Current sensor (ACS712-type) on a lamp']],
   ['Power & measurement', ['7805 voltage regulator', 'MOSFET lamp switch', 'Wheatstone bridge', 'Three-phase star load (two-wattmeter method)']],
