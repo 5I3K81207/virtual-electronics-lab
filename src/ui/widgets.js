@@ -210,3 +210,89 @@ export function waveIcon(kind) {
   s.append(svg('path', { d: WAVES[kind], fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
   return s;
 }
+
+// ---------- pop-out menu ----------
+// Replaces <select> everywhere in the lab: a button that opens a glass panel of choices, styled like the dock's stacks.
+// items: [value, label, hint?] or { head: 'Sub-heading' }. With `hover` it opens when the pointer rests on it (toolbar
+// menus); otherwise on click. `swatch(value)` adds a colour dot. `get` may return null to show `placeholder` (action menus).
+let openPop = null;
+const CHEV = '<svg viewBox="0 0 10 10" class="pm-chev"><path d="M2.5 3.8L5 6.3L7.5 3.8"/></svg>';
+export function popMenu(o) {
+  const { items, get, set, placeholder = '', hover = false, title, swatch, colWidth = 0 } = o;
+  const dot = swatch ? h('span', { class: 'pm-dot' }) : null, lbl = h('span', { class: 'pm-l' });
+  const btn = h('button', { type: 'button', class: 'pm-btn' + (hover ? ' hov' : '') + (o.cls ? ' ' + o.cls : ''), title, 'aria-haspopup': 'listbox', 'aria-expanded': 'false' }, dot, lbl);
+  btn.insertAdjacentHTML('beforeend', CHEV);
+  let pop = null, openT = 0, closeT = 0;
+  const labelOf = (v) => items.find((it) => Array.isArray(it) && it[0] === v)?.[1];
+  const refresh = () => {
+    const v = get(), l = v === null || v === undefined ? null : labelOf(v) ?? String(v);
+    lbl.textContent = l ?? placeholder; btn.classList.toggle('ph', l === null);
+    if (dot) dot.style.background = l === null ? 'transparent' : swatch(v);
+  };
+  const rows = () => [...pop.querySelectorAll('.pop-row')];
+  const close = () => {
+    clearTimeout(openT); clearTimeout(closeT);
+    if (!pop) return;
+    pop.remove(); pop = null; openPop = null; btn.classList.remove('open'); btn.setAttribute('aria-expanded', 'false');
+    window.removeEventListener('keydown', onKey, true); document.removeEventListener('pointerdown', onDown, true);
+    document.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', close);
+  };
+  const onScroll = (e) => { if (pop && !pop.contains(e.target)) close(); };
+  const choose = (v) => { close(); btn.focus({ preventScroll: true }); if (v !== get()) { set(v); refresh(); changed(btn); } };
+  const onDown = (e) => { if (pop && !pop.contains(e.target) && !btn.contains(e.target)) close(); };
+  const onKey = (e) => {
+    if (!pop) return;
+    const list = rows(), i = list.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); btn.focus({ preventScroll: true }); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      list[clamp(i < 0 ? 0 : i + (e.key === 'ArrowDown' ? 1 : -1), 0, list.length - 1)]?.focus();
+    } else if (e.key === 'Tab') close();
+  };
+  const place = () => { // below the button (above it when there is no room), kept inside the window
+    const r = btn.getBoundingClientRect(), below = window.innerHeight - r.bottom - 16, above = r.top - 16;
+    const down = below >= Math.min(pop.scrollHeight, 360) || below >= above;
+    pop.style.maxHeight = Math.max(120, down ? below - 8 : above - 8) + 'px';
+    pop.style.top = down ? r.bottom + 8 + 'px' : ''; pop.style.bottom = down ? '' : window.innerHeight - r.top + 8 + 'px';
+    pop.style.left = clamp(r.left, 8, window.innerWidth - pop.offsetWidth - 8) + 'px';
+    pop.style.transformOrigin = `${r.left + r.width / 2 - parseFloat(pop.style.left)}px ${down ? '0' : '100%'}`;
+  };
+  const open = () => {
+    clearTimeout(closeT); clearTimeout(openT);
+    if (pop) return;
+    if (openPop) openPop();
+    const cur = get(), lines = items.length, cols = colWidth ? Math.max(1, Math.min(3, Math.ceil(lines / 12))) : 1;
+    const secs = [h('div', { class: 'sub' })]; // each sub-heading and its rows stay together in one column
+    for (const it of items) {
+      if (!Array.isArray(it)) { secs.push(h('div', { class: 'sub' }, h('div', { class: 'sub-h' }, it.head))); continue; }
+      const [v, label, hint] = it;
+      secs[secs.length - 1].append(h('button', { type: 'button', class: 'pop-row' + (v === cur ? ' on' : ''), role: 'option', 'aria-selected': String(v === cur), title: hint || null, onclick: () => choose(v) },
+        swatch ? h('span', { class: 'pm-dot', style: `background:${swatch(v)}` }) : null, h('span', {}, label)));
+    }
+    const body = h('div', { class: 'pop-b' }, ...secs.filter((x) => x.childNodes.length));
+    if (cols > 1) { body.style.columnCount = cols; body.style.width = cols * colWidth + 'px'; }
+    pop = h('div', { class: 'pop glass-pop', role: 'listbox', onpointerenter: () => clearTimeout(closeT), onpointerleave: () => hover && (closeT = setTimeout(close, 320)) }, body);
+    document.body.append(pop);
+    pop.style.minWidth = Math.max(btn.offsetWidth, colWidth && cols === 1 ? colWidth : 0) + 'px';
+    openPop = close; btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+    // follow the button while its panel settles (the inspector slides in), then stay put
+    const t0 = performance.now(), follow = () => { if (!pop) return; place(); if (performance.now() - t0 < 350) requestAnimationFrame(follow); };
+    follow();
+    window.addEventListener('keydown', onKey, true); document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('scroll', onScroll, true); window.addEventListener('resize', close);
+    return pop;
+  };
+  btn.addEventListener('click', () => (!pop ? open() : !hover && close())); // a hover menu is already open by the time it is clicked
+  btn.addEventListener('keydown', (e) => {
+    if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) {
+      e.preventDefault(); e.stopPropagation();
+      const p = pop || open(); (p.querySelector('.pop-row.on') || p.querySelector('.pop-row'))?.focus();
+    }
+  });
+  if (hover) {
+    btn.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(closeT); openT = setTimeout(open, 110); });
+    btn.addEventListener('pointerleave', () => { clearTimeout(openT); if (pop) closeT = setTimeout(close, 320); });
+  }
+  btn.refresh = refresh; btn.close = close; refresh();
+  return btn;
+}

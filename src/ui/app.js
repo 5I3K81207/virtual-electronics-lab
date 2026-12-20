@@ -1,16 +1,17 @@
 // Application shell: state, undo, simulation loop, palette, properties panel, persistence.
-import { BoardView } from './board.js';
+import { BoardView, WIRE_RGB } from './board.js';
 import { Scope } from './scope.js';
 import { buildFG, buildPSU, buildDMM } from './panels.js';
 import { CircuitWindow } from './circuit.js';
-import { h, knob } from './widgets.js';
+import { h, knob, popMenu } from './widgets.js';
 import { PARTS, GROUPS, defaultProps, resolveProps, pinLabels } from '../board/parts.js';
 import { buildCircuit, defaultInstruments } from '../sim/netlist.js';
 import { Recorder } from '../sim/recorder.js';
-import { EXAMPLES } from '../examples.js';
+import { EXAMPLES, EXAMPLE_GROUPS } from '../examples.js';
 import { exampleState, newId } from '../state.js';
 import { stripKey, JACK_BY_NAME, EARTHED } from '../board/geometry.js';
 import { formatValue } from '../sim/units.js';
+import { SettingsPanel, loadSettings } from './settings.js';
 
 const STORE = 'virtual-lab-v1';
 // Keyboard labels follow the platform: ⌘ on macOS, Ctrl on Windows and Linux.
@@ -37,10 +38,10 @@ const DOCK_GLYPHS = {
   'Sensors & outputs': '<circle cx="16" cy="13" r="7"/><path d="M13 13L16 16L19 13M13.5 20V25H18.5V20M14 27.5H18"/>',
   'Meters': '<path d="M5 22A11 11 0 0 1 27 22M16 22L22 13M8.5 16.5L10 17.5M16 11V12.8M23.5 16.5L22 17.5"/><circle cx="16" cy="22" r="1.6"/>',
   search: '<circle cx="14" cy="14" r="6.5"/><path d="M19 19L25.5 25.5"/>',
+  settings: '<path d="M6 10H17M23 10H26M6 22H9M15 22H26"/><circle cx="20" cy="10" r="3"/><circle cx="12" cy="22" r="3"/>',
   default: '<rect x="8" y="8" width="16" height="16" rx="3"/>',
 };
 const WIRE_COLORS = ['red', 'black', 'blue', 'yellow', 'green', 'orange', 'white', 'grey', 'cyan', 'purple'];
-const FRAME_BUDGET_MS = 10, MAX_STEPS = 6000;
 
 class App {
   constructor() {
@@ -48,7 +49,8 @@ class App {
     this.inst = defaultInstruments();
     this.sel = null; this.placing = null; this.wireColor = 'red';
     this.undoStack = []; this.redoStack = [];
-    this.invalid = new Set(); this.recorder = new Recorder(); this.paused = false;
+    this.cfg = loadSettings(STORE + '-settings');
+    this.invalid = new Set(); this.recorder = new Recorder(this.cfg.buffer); this.recorder.acHz = this.cfg.acHz; this.paused = false;
     this.note = '';
     this.load();
     this.board = new BoardView(document.getElementById('board'), this);
@@ -58,6 +60,7 @@ class App {
     this.dmm = buildDMM(document.getElementById('dmm'), this);
     this.applyTheme(localStorage.getItem(STORE + '-theme'));
     this.circuit = new CircuitWindow(this);
+    this.settings = new SettingsPanel(this, STORE + '-settings');
     this.buildDock(); this.bindTopbar(); this.bindKeys(); this.bindSplitter();
     this.rebuild(); this.board.render(); this.renderProps();
     this.lastFrame = performance.now(); this.lastSlow = 0; this.simRate = 0;
@@ -67,10 +70,10 @@ class App {
   // ---------- persistence ----------
   load() {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORE));
+      const saved = this.cfg.startup === 'last' && JSON.parse(localStorage.getItem(STORE));
       if (saved && saved.state) { this.state = saved.state; this.mergeInst(saved.inst); this.note = saved.note || ''; return; }
     } catch { /* ignore corrupt storage */ }
-    this.applyExample('Half-wave rectifier', false);
+    this.applyExample('Blank board', false); // opens on an empty board unless advanced settings say to restore the last session
   }
   mergeInst(src) {
     if (!src) return;
@@ -156,13 +159,30 @@ class App {
   // ---------- simulation ----------
   rebuild() {
     this.net = buildCircuit(this.state, this.inst);
+    this.applySolver();
     this.invalid = new Set(this.net.invalid);
     this.recorder.clear();
     this.reverseCaps = new Set();
   }
+  applySolver() {
+    const c = this.net.circuit, k = this.cfg;
+    c.maxIter = k.maxIter; c.abstol = k.abstol; c.reltol = k.reltol; c.maxHalvings = k.maxHalvings;
+  }
+  // Called by the advanced settings panel after `key` changes.
+  applySettings(key) {
+    const k = this.cfg;
+    if (['maxIter', 'abstol', 'reltol', 'maxHalvings'].includes(key)) this.applySolver();
+    else if (key === 'acHz') this.recorder.acHz = k.acHz;
+    else if (key === 'buffer' && this.recorder.cap !== k.buffer) {
+      const gen = this.recorder.gen || 0;
+      this.recorder = new Recorder(k.buffer); this.recorder.acHz = k.acHz; this.recorder.gen = gen + 1;
+    } else if (key === 'traceWidth' || key === 'traceGlow' || key === 'afterglow') this.scope.glow = [];
+    else if (key === 'perf' || key === 'readoutHz') this.slowUpdate();
+    this.scope.refresh();
+  }
   chooseDt() {
     const S = this.inst.scope, fg = this.inst.fg, sweep = S.tdiv * 10;
-    let dt = sweep / (this.scope?.rolling() ? 2000 : 500); // rolling: more samples per screen so the scroll is smooth
+    let dt = sweep / (this.scope?.rolling() ? this.cfg.rollSamples : this.cfg.sweepSamples); // rolling: more samples per screen so the scroll is smooth
     if (fg.on && fg.wave !== 'dc') dt = Math.min(dt, 1 / fg.freq / (fg.wave === 'sine' ? 100 : 200));
     return Math.max(dt, sweep / 20000, 1e-9);
   }
@@ -176,18 +196,19 @@ class App {
       const t0 = c.t, start = performance.now(), coup = this.inst.scope.ch.map((x) => x.coupling);
       const { ch1, ch2, dmm } = this.net;
       let steps = 0;
-      while (c.t - t0 < target && steps < MAX_STEPS) {
+      while (c.t - t0 < target && steps < this.cfg.maxSteps) {
         c.step(dt);
         this.recorder.push(c.t, c.v(ch1), c.v(ch2), dmm.read(c), coup, dt);
         steps++;
-        if ((steps & 63) === 0 && performance.now() - start > FRAME_BUDGET_MS) break;
+        if ((steps & 63) === 0 && performance.now() - start > this.cfg.frameBudget) break;
       }
       this.lag = Math.max(-0.1 * k, Math.min(0.1 * k, target - (c.t - t0))); // carry the remainder so long steps stay locked to the clock
       this.simRate = 0.9 * this.simRate + 0.1 * ((c.t - t0) / Math.max(realDt, 1e-3));
-      this.stepsPerFrame = steps;
+      this.stepsPerFrame = steps; this.frameMs = performance.now() - start;
     }
+    this.fps = 0.95 * (this.fps || 60) + 0.05 * (1 / Math.max(realDt, 1e-3));
     this.scope.acquire(); this.scope.draw();
-    if (now - this.lastSlow > 200) { this.lastSlow = now; this.slowUpdate(); }
+    if (now - this.lastSlow > 1000 / this.cfg.readoutHz) { this.lastSlow = now; this.slowUpdate(); }
     requestAnimationFrame((t) => this.frame(t));
   }
   slowUpdate() {
@@ -206,10 +227,11 @@ class App {
     this.updatePinVoltages(); this.circuit.update();
     const c = this.net.circuit;
     const bad = this.invalid.size ? `<span class="bad">${this.invalid.size} part(s) off the board</span>` : '';
+    const perf = this.cfg.perf ? `<span>${Math.round(this.fps || 0)} fps · ${this.stepsPerFrame || 0} steps/frame · ${(this.frameMs || 0).toFixed(1)} ms</span>` : '';
     const fail = c.stats.failures ? `<span class="bad">convergence retries: ${c.stats.failures}</span>` : '';
     document.getElementById('statusInfo').innerHTML =
       `<span>${this.stopped ? 'Stopped' : this.paused ? 'Paused' : 'Running'} · t = ${formatValue(c.t, 's')}</span><span>Speed ${formatValue(this.simRate, 's', 2)}/s</span>
-       <span>Step ${formatValue(this.chooseDt(), 's', 2)}</span><span>${this.state.parts.length} parts · ${this.state.wires.length} wires · ${c.size} unknowns</span>${bad}${fail}`;
+       <span>Step ${formatValue(this.chooseDt(), 's', 2)}</span><span>${this.state.parts.length} parts · ${this.state.wires.length} wires · ${c.size} unknowns</span>${perf}${bad}${fail}`;
   }
 
   // ---------- inspection ----------
@@ -266,8 +288,10 @@ class App {
     };
     const icons = groups.map(([title]) => tile(title, title, DOCK_GLYPHS[title] || DOCK_GLYPHS.default));
     const searchIcon = tile('search', 'Search parts  /', DOCK_GLYPHS.search);
-    dock.replaceChildren(...icons, h('span', { class: 'dock-sep' }), searchIcon);
-    const all = [...icons, searchIcon];
+    const gearIcon = tile('settings', 'Advanced settings', DOCK_GLYPHS.settings);
+    gearIcon.addEventListener('click', () => { close(true); this.settings.toggle(gearIcon); });
+    dock.replaceChildren(...icons, h('span', { class: 'dock-sep' }), searchIcon, gearIcon);
+    const all = [...icons, searchIcon], mag = [...all, gearIcon]; // the gear opens on click only, not on hover
     this.dockIcons = icons;
 
     // stack contents
@@ -354,14 +378,14 @@ class App {
     let rest = null;
     dock.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
-      if (!rest) rest = all.map((i) => { const r = i.getBoundingClientRect(); return r.left + r.width / 2; });
-      all.forEach((i, k) => {
+      if (!rest) rest = mag.map((i) => { const r = i.getBoundingClientRect(); return r.left + r.width / 2; });
+      mag.forEach((i, k) => {
         const d = Math.abs(e.clientX - rest[k]) / REACH;
         const sc = 1 + GROW * (d < 1 ? Math.cos((d * Math.PI) / 2) ** 2 : 0);
         i.style.setProperty('--sz', (BASE * sc).toFixed(1) + 'px');
       });
     });
-    dock.addEventListener('pointerleave', () => { rest = null; all.forEach((i) => i.style.removeProperty('--sz')); });
+    dock.addEventListener('pointerleave', () => { rest = null; mag.forEach((i) => i.style.removeProperty('--sz')); });
 
     this.board.bottomPad = 78;
     this.board.fit();
@@ -394,7 +418,7 @@ class App {
         if (pr.hidden) continue;
         let input;
         const cur = part.props[pr.key] ?? pr.def;
-        if (pr.kind === 'select') { input = h('select', { onchange: () => { this.pushUndo(); this.setProp(part, pr.key, input.value); } }, ...pr.options.map((o) => h('option', o === cur ? { selected: '' } : {}, o))); }
+        if (pr.kind === 'select') input = popMenu({ items: pr.options.map((o) => [o, o]), get: () => part.props[pr.key] ?? pr.def, set: (v) => { this.pushUndo(); this.setProp(part, pr.key, v); } });
         else if (pr.kind === 'range') {
           const k = knob({ label: pr.label, min: pr.min ?? 0, max: pr.max ?? 1, step: pr.step ?? 0.005, def: pr.def, fmt: pr.fmt || ((v) => String(v)), inv: pr.inv,
             get: () => Number(part.props[pr.key] ?? pr.def), set: (v) => this.setProp(part, pr.key, v) });
@@ -430,8 +454,7 @@ class App {
     }
     if (this.sel?.kind === 'wire') {
       const w = this.state.wires.find((x) => x.id === this.sel.id); if (!w) return;
-      const sel = h('select', { onchange: () => { this.pushUndo(); w.color = sel.value; this.afterChange(); } },
-        ...WIRE_COLORS.map((c) => h('option', c === w.color ? { selected: '' } : {}, c)));
+      const sel = popMenu({ items: WIRE_COLORS.map((c) => [c, c]), get: () => w.color, set: (v) => { this.pushUndo(); w.color = v; this.afterChange(); }, swatch: (c) => WIRE_RGB[c] });
       el.append(head('Wire', () => this.select(null)), h('p', { class: 'info' }, `${w.a} ↔ ${w.b}`), h('div', { class: 'field' }, h('label', {}, h('span', {}, 'Colour')), sel),
         h('div', { class: 'actions' }, h('span'), h('button', { class: 'danger', onclick: () => this.deleteSelected() }, 'Delete')));
       return;
@@ -461,9 +484,16 @@ class App {
   }
 
   bindTopbar() {
-    const sel = document.getElementById('exampleSelect');
-    sel.append(h('option', { value: '' }, 'Load an experiment…'), ...Object.keys(EXAMPLES).map((k) => h('option', { value: k }, k)));
-    sel.addEventListener('change', () => { if (sel.value) { this.applyExample(sel.value); sel.value = ''; } });
+    // experiments: a pop-out menu that opens on hover, grouped like the dock's stacks
+    const grouped = EXAMPLE_GROUPS.flatMap(([, names]) => names), rest = Object.keys(EXAMPLES).filter((k) => k !== 'Blank board' && !grouped.includes(k));
+    const exItems = [['Blank board', 'Blank board', 'An empty breadboard with default instruments'],
+      ...[...EXAMPLE_GROUPS, ...(rest.length ? [['More', rest]] : [])].flatMap(([head, names]) => [{ head }, ...names.filter((n) => EXAMPLES[n]).map((n) => [n, n])])];
+    const exMenu = popMenu({ items: exItems, get: () => null, set: (v) => this.applyExample(v), placeholder: 'Experiments', hover: true, colWidth: 330,
+      title: 'Load a ready-made experiment', cls: 'wide' });
+    exMenu.id = 'exampleSelect'; document.getElementById('exampleSelect').replaceWith(exMenu);
+    const wireMenu = popMenu({ items: Object.keys(WIRE_RGB).map((c) => [c, c]), get: () => this.wireColor, set: (v) => (this.wireColor = v),
+      swatch: (c) => WIRE_RGB[c], hover: true, title: 'Colour for new wires' });
+    wireMenu.id = 'wireColor'; document.getElementById('wireColor').replaceWith(wireMenu);
     document.getElementById('btnUndo').onclick = () => this.undo();
     document.getElementById('btnRedo').onclick = () => this.redo();
     document.getElementById('btnNew').onclick = () => { this.applyExample('Blank board'); this.toast(`New project. ${KEYS.undo} brings the previous board back.`); };
@@ -494,7 +524,6 @@ class App {
       } catch { this.toast('That file is not a saved circuit.'); }
       fi.value = '';
     };
-    document.getElementById('wireColor').onchange = (e) => (this.wireColor = e.target.value);
     document.getElementById('btnRun').onclick = () => this.setRun(this.paused ? 'run' : 'pause');
     document.getElementById('btnStop').onclick = () => this.setRun('stop');
     this.setRun('run');

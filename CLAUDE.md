@@ -30,6 +30,9 @@ Keep it dependency-free unless the user asks otherwise.
   in the channels between columns, net-label tags for supply rails and pins it cannot reach.
 - `src/ui/circuit.js`: the floating "Circuit diagram" window (close / collapse / maximise, drag, resize, zoom and pan). While docked
   at the left it sets `board.leftPad` and the workspace's `--inset` so the board, dock and zoom buttons centre on the free space.
+- `src/ui/settings.js`: advanced settings (`DEFAULTS`, saved under `virtual-lab-v1-settings`, read as `app.cfg`), opened from the gear
+  tile at the end of the dock. A tunable display or simulation constant belongs there rather than as a literal; a change calls
+  `app.applySettings(key)`. The page opens on 'Blank board' unless `cfg.startup` is 'last' (the autosave is kept either way).
 - `src/ui/app.js`: state, undo, simulation loop (time step from scope time/div and generator frequency, 10 ms frame budget).
   The loop runs at `scope.timeScale()` simulated seconds per real second (`lag` carries the remainder between frames): real time,
   or slow motion while the scope rolls. Never faster than real time; don't make it run ahead to fill a sweep.
@@ -48,11 +51,15 @@ Keep it dependency-free unless the user asks otherwise.
   (typed values are exact, only clamped). Use `list` for 1-2-5 detents, `min/max/log/step` for continuous, and `inv` to map a typed
   number back (e.g. % → fraction). Range props in parts get a knob in the inspector automatically; give them `fmt`
   and, when the display differs from the stored value, `inv`. The multimeter function dial is `selector()`.
+- No native `<select>`: lists of choices use `popMenu()` (widgets.js), a button that opens a glass pop-out panel like the dock's
+  stacks (sub-headings with `{ head }`, colour dots with `swatch`, `hover: true` for toolbar menus that open on hover).
+  Every pop-out surface (dock stacks, advanced settings, menus) shares the `.glass-pop` look and the `pop` animation.
 - Controls fire a bubbling `ctl` event after a change, so a panel can refresh dependent controls (e.g. trigger level range).
 - Layout: instruments on top (in `.rack`: cards stretch to a shared top and bottom edge on wide screens), breadboard below.
   The inspector (`#props`) floats over the board's top right while placing or editing; otherwise it is the experiment-notes pill
   or hidden. Toolbar icons are inline SVG in `ICON` (app.js); run / pause / stop go through `setRun()`. Shortcuts live in the status bar,
   generated in `bindTopbar` from `KEYS` so they read ⌘ on macOS and Ctrl elsewhere. Clear keeps the instruments; New loads 'Blank board'.
+  The experiments menu groups examples by `EXAMPLE_GROUPS` (examples.js); add a new example to a group there.
   Parts are picked from a macOS-style dock floating at the bottom of the board (`buildDock` in app.js): one tile per entry in `GROUPS` (parts.js), with a line glyph
   in `DOCK_GLYPHS`. Hovering a tile opens a stack (`#stack`, fixed over the page) listing the group's parts under their `cat`
   sub-headings. A new group needs a glyph. `board.bottomPad` keeps `fit()` clear of the dock.

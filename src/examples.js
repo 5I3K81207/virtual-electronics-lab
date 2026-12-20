@@ -162,3 +162,13 @@ export const EXAMPLES = {
     inst: { scope: { tdiv: 5e-3, vdiv: [10, 10], trig: { src: 0, level: 0 } } },
   },
 };
+
+// Sub-headings for the experiments menu. An experiment left out of every group is listed under 'More'.
+export const EXAMPLE_GROUPS = [
+  ['Diodes', ['Half-wave rectifier', 'Full-wave bridge rectifier + filter', 'Positive clipper (shunt diode)',
+    'Biased clipper (+2 V reference)', 'Negative clamper', 'Zener voltage regulator']],
+  ['Amplifiers & filters', ['Common-emitter amplifier', 'Inverting op-amp amplifier (gain −10)',
+    'Non-inverting op-amp amplifier (gain 11)', 'RC low-pass filter (frequency response)']],
+  ['Digital & timing', ['NAND gate truth table', '4-bit binary counter (74x93)', '555 astable (LED flasher)']],
+  ['Power & measurement', ['7805 voltage regulator', 'MOSFET lamp switch', 'Wheatstone bridge', 'Three-phase star load (two-wattmeter method)']],
+];

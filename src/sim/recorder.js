@@ -5,14 +5,15 @@ export class Recorder {
     this.a = new Float32Array(cap); this.b = new Float32Array(cap); this.m = new Float32Array(cap);
     this.head = 0; this.len = 0;
     this.hp = [{ y: 0, x: 0 }, { y: 0, x: 0 }];
+    this.acHz = 10; // AC coupling corner frequency
   }
   clear() { this.gen = (this.gen || 0) + 1; this.head = 0; this.len = 0; this.hp = [{ y: 0, x: 0 }, { y: 0, x: 0 }]; }
-  // coupling: 'DC' | 'AC' (10 Hz high-pass, like the scope's input capacitor) | 'GND'
+  // coupling: 'DC' | 'AC' (high-pass at acHz, like the scope's input capacitor) | 'GND'
   push(t, v1, v2, meter, coup, dt) {
     const vals = [v1, v2].map((v, k) => {
       if (coup[k] === 'GND') return 0;
       if (coup[k] === 'AC') {
-        const h = this.hp[k], rc = 1 / (2 * Math.PI * 10), al = rc / (rc + dt);
+        const h = this.hp[k], rc = 1 / (2 * Math.PI * this.acHz), al = rc / (rc + dt);
         h.y = al * (h.y + v - h.x); h.x = v; return h.y;
       }
       this.hp[k].x = v; this.hp[k].y = 0; return v;

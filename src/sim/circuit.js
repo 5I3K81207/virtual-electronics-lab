@@ -13,6 +13,11 @@ export class Circuit {
     this.dt = 1e-6;
     this.limited = false;
     this.stats = { steps: 0, failures: 0 };
+    // Newton-Raphson and step control; the app's advanced settings may change them
+    this.maxIter = 60;      // iterations per step before the step is halved
+    this.abstol = 1e-6;     // convergence: |Δx| ≤ abstol + reltol·|x| for every unknown
+    this.reltol = 1e-4;
+    this.maxHalvings = 4;   // a step that will not converge is halved up to this many times, then accepted as is
   }
 
   newNode() { return this.nodeCount++; }
@@ -77,7 +82,7 @@ export class Circuit {
 
   _adaptive(dt, depth) {
     if (this._solve(dt)) return;
-    if (depth < 4) {
+    if (depth < this.maxHalvings) {
       this._adaptive(dt / 2, depth + 1);
       this._adaptive(dt / 2, depth + 1);
     } else {
@@ -90,7 +95,7 @@ export class Circuit {
     this.dt = dt;
     const tNew = this.t + dt;
     this.tNow = tNew;
-    const maxIter = this.nonlinear ? 60 : 1;
+    const maxIter = this.nonlinear ? this.maxIter : 1;
     let converged = false;
     for (let it = 0; it < maxIter; it++) {
       this.A.fill(0); this.b.fill(0);
@@ -103,7 +108,7 @@ export class Circuit {
       const x = this.x, xn = this.xNew;
       for (let i = 0; i < n; i++) {
         const d = Math.abs(xn[i] - x[i]);
-        if (d > 1e-6 + 1e-4 * Math.abs(xn[i])) ok = false;
+        if (d > this.abstol + this.reltol * Math.abs(xn[i])) ok = false;
         x[i] = xn[i];
       }
       if (!this.nonlinear) { converged = true; break; }

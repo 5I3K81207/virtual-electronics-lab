@@ -70,14 +70,14 @@ export class Scope {
   rolling() { return this.S.hmode === 'roll' && !this.S.xy; }
   // Simulated seconds per real second. Roll mode scrolls at S.roll div/s, so a fast signal runs in slow motion;
   // never faster than real time. Sweep mode and a stopped display run in real time.
-  timeScale() { const S = this.S; return S.run && this.rolling() ? Math.min(1, S.roll * S.tdiv) : 1; }
+  timeScale() { const S = this.S; return S.run && this.rolling() && this.app.cfg.rollSlowmo ? Math.min(1, S.roll * S.tdiv) : 1; }
 
   // ---------- acquisition ----------
   // Roll mode (the default) always scrolls: the newest sample is at the right edge and the trace moves left,
   // with the simulation slowed (timeScale) so it moves at S.roll div/s. In sweep mode the display is picked
   // like a digital bench scope does:
-  //  • ROLL  (auto trigger, ≥ 100 ms/div): the trace scrolls in from the right as it is measured.
-  //  • sweep (one screen takes longer than ~0.12 s of real time): after each trigger the trace draws
+  //  • ROLL  (auto trigger, ≥ cfg.autoRoll, default 100 ms/div): the trace scrolls in from the right as it is measured.
+  //  • sweep (one screen takes longer than cfg.liveSweep, default 0.12 s, of real time): after each trigger the trace draws
   //    across the screen with a beam dot, and the previous sweep stays dimmed ahead of the beam.
   //  • fast  (shorter screens): every frame shows the latest complete triggered screen.
   acquire() {
@@ -88,13 +88,13 @@ export class Scope {
     const key = [Hs, pre, S.trig.src, S.trig.level, S.trig.slope, S.trig.mode, S.xy].join();
     if (key !== this.key) { this.key = key; this.sw = null; this.prev = null; this.armedAt = rec.tEnd; }
     const rate = Math.max(this.app.simRate || 1, 1e-6);
-    if (this.rolling() || (S.trig.mode === 'auto' && S.tdiv >= 0.1 && !S.xy)) { // roll
+    if (this.rolling() || (S.trig.mode === 'auto' && S.tdiv >= this.app.cfg.autoRoll - 1e-12 && !S.xy)) { // roll
       this.sw = null; this.prev = null;
       this.trace = this.capture(rec.tEnd - Hs, Hs, false); this.trace.roll = true;
       const k = this.timeScale();
       this.status = k < 0.999 ? `ROLL  slow motion 1:${formatSlow(1 / k)}` : 'ROLL'; return;
     }
-    if (Hs / rate > 0.12 && !S.xy) return this.sweep(Hs, pre);
+    if (Hs / rate > this.app.cfg.liveSweep && !S.xy) return this.sweep(Hs, pre);
     this.sw = null; this.prev = null; this.fast(Hs, pre);
   }
   reset() { this.sw = null; this.prev = null; this.trace = null; this.armedAt = 0; }
@@ -194,26 +194,26 @@ export class Scope {
       for (const [arr, k, col] of series(this.prev)) this.plot(g, this.prev, arr, (v) => yOf(v, k), col, false);
       g.restore();
     }
-    // phosphor: the newest screen glows; screens from the last ~150 ms fade out behind it, so changes leave an afterglow
-    const tr = sweeping ? this.live : this.trace, now = performance.now();
+    // phosphor: the newest screen glows; screens from the last cfg.afterglow ms fade out behind it, so changes leave an afterglow
+    const tr = sweeping ? this.live : this.trace, now = performance.now(), cfg = this.app.cfg, life = cfg.afterglow;
     if (S.run) {
       if (tr && tr !== this.glow[this.glow.length - 1]?.tr) this.glow.push({ tr, at: now });
-      while (this.glow.length && (now - this.glow[0].at > 150 || this.glow.length > 12)) this.glow.shift();
+      while (this.glow.length && (now - this.glow[0].at > life || this.glow.length > Math.max(12, life / 12))) this.glow.shift();
     }
     const paint = (t, alpha, glow) => {
       if (!t || t.t.length < 2) return;
       g.save(); g.globalAlpha = alpha;
       if (S.xy) {
-        g.fillStyle = COL[0]; if (glow) { g.shadowColor = COL[0]; g.shadowBlur = 4; }
+        g.fillStyle = COL[0]; if (glow && cfg.traceGlow) { g.shadowColor = COL[0]; g.shadowBlur = 4; }
         for (let i = 0; i < t.t.length; i++) g.fillRect(W / 2 + (t.a[i] / S.ch[0].vdiv + S.ch[0].pos) * DIV - 1, yOf(t.b[i], 1) - 1, 2, 2);
       } else for (const [arr, k, col] of series(t)) this.plot(g, t, arr, (v) => yOf(v, k), col, glow);
       g.restore();
     };
-    if (!tr?.roll && !sweeping) for (const e of this.glow) if (e.tr !== tr) paint(e.tr, 0.45 * Math.exp(-(now - e.at) / 60), false);
+    if (!tr?.roll && !sweeping && life > 0) for (const e of this.glow) if (e.tr !== tr) paint(e.tr, 0.45 * Math.exp(-(now - e.at) / (life * 0.4)), false);
     paint(tr, 1, true);
     if (sweeping && S.run && tr.t.length > 1) for (const [arr, k, col] of series(tr)) { // the beam, at the newest sample
       const x = tr.beam * (W / tr.Hs), y = Math.max(0, Math.min(H, yOf(arr[arr.length - 1], k)));
-      g.shadowColor = col; g.shadowBlur = 10; g.fillStyle = '#ffffff';
+      g.shadowColor = col; g.shadowBlur = cfg.traceGlow ? 10 : 0; g.fillStyle = '#ffffff';
       g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); g.shadowBlur = 0;
     }
     // markers
@@ -237,7 +237,8 @@ export class Scope {
 
   plot(g, tr, arr, yOf, col, glow) {
     const n = tr.t.length, sx = W / tr.Hs;
-    g.strokeStyle = col; g.lineWidth = 1.5; g.lineJoin = 'round'; g.beginPath();
+    const cfg = this.app.cfg;
+    g.strokeStyle = col; g.lineWidth = cfg.traceWidth; g.lineJoin = 'round'; g.beginPath();
     if (n < W * 3) {
       for (let i = 0; i < n; i++) { const x = tr.t[i] * sx, y = yOf(arr[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); }
     } else { // peak-detect decimation: one vertical span per pixel column
@@ -249,7 +250,7 @@ export class Scope {
       }
       flush();
     }
-    if (glow) { g.shadowColor = col; g.shadowBlur = 7; }
+    if (glow && cfg.traceGlow) { g.shadowColor = col; g.shadowBlur = 7; }
     g.stroke(); g.shadowBlur = 0;
   }
 

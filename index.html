@@ -9,7 +9,7 @@
 <body>
   <header id="topbar">
     <div class="brand">Virtual Electronics Lab</div>
-    <select id="exampleSelect" class="wide" title="Load a ready-made experiment"></select>
+    <span id="exampleSelect"></span>
     <div class="group">
       <button id="btnNew" title="Start a new project: empty board and default instrument settings">New</button>
       <button id="btnLoad" title="Open a saved .json circuit">Open</button>
@@ -19,11 +19,8 @@
     <button id="btnCircuit" class="withicon" title="Show the circuit diagram of the breadboard (C)"><svg viewBox="0 0 16 16"><path d="M1.5 8H4L5 5.5L6.5 10.5L8 5.5L9.5 10.5L10.5 8H14.5"/><path d="M1.5 3.5H14.5M1.5 12.5H14.5" class="thin"/></svg><span>Show circuit</span></button>
     <input type="file" id="fileInput" accept=".json,application/json" hidden />
     <span class="spacer"></span>
-    <label class="inline" for="wireColor">Wire</label>
-    <select id="wireColor" title="Colour for new wires">
-      <option>red</option><option>black</option><option>blue</option><option>yellow</option>
-      <option>green</option><option>orange</option><option>white</option><option>grey</option>
-    </select>
+    <span class="inline">Wire</span>
+    <span id="wireColor"></span>
     <div class="toolbar">
       <div class="group">
         <button id="btnUndo" class="icon" title="Undo" aria-label="Undo"><svg viewBox="0 0 16 16"><path d="M6 3.5L3 6.5L6 9.5"/><path d="M3.5 6.5H10A3 3 0 0 1 10 12.5H7.5"/></svg></button>
@@ -92,7 +89,8 @@
       <li><b>Breadboard.</b> Holes a–e in a column are connected, as are f–j; the long rails run the full length. ICs straddle the centre channel.</li>
       <li><b>Grounding.</b> The generator GND and the scope ground clips are tied to mains earth. Supplies and on-board sources float until you wire them: connect − (or COM, or N) to your circuit ground and earth it with the EARTH post.</li>
       <li><b>Knobs.</b> Drag a knob up or down, or scroll over it, to turn it (hold <kbd>Shift</kbd> for fine steps). Double-click it to reset. For an exact setting, click the value under it and type, e.g. 4.7k, 10u, 1.234 kHz.</li>
-      <li><b>Instruments.</b> Click an instrument's title to hide or show it; the bench resizes to fit. The scope runs live: slow time bases draw each sweep across the screen, and from 100 ms/div it rolls. It has Autoset, cursors, measurements, coupling, trigger level, slope and mode, X-Y and CH1−CH2.</li>
+      <li><b>Instruments.</b> Click an instrument's title to hide or show it; the bench resizes to fit. In <b>Roll</b> mode the scope trace scrolls from right to left; fast signals run in slow motion so you can watch them (the Speed knob sets how fast). <b>Sweep</b> mode shows triggered sweeps in real time. The scope has Autoset, cursors, measurements, coupling, trigger level, slope and mode, X-Y and CH1−CH2.</li>
+      <li><b>Advanced settings.</b> The slider tile at the right end of the dock opens display, simulation and startup settings: roll speed, slow motion, resolution, afterglow, solver tolerances, capture memory, what the page opens with and a performance readout. <b>Reset</b> puts them all back.</li>
       <li><b>Multimeter.</b> V and Ω use the VΩ and COM jacks; current uses mA and COM, in series. Putting the ammeter across a source blows its fuse.</li>
     </ol>
     <p class="muted">Simulation: modified nodal analysis with Newton-Raphson and backward-Euler time steps. Every waveform comes from the circuit you built.</p>
