@@ -682,3 +682,16 @@ test('examples: LED without a resistor is flagged; the 1k/2k divider keeps a 5 V
   let hi = 0; while (d.c.t < 0.12) { d.c.step(5e-6); hi = Math.max(hi, d.V('e46')); }
   near(hi, d.V('a10') * 2 / 3, 0.15, 'divided echo'); assert.equal(d.check('mcuEsp32d').lvl, 'ok');
 });
+
+test('smart irrigation example: soil 2.9 − 1.5·m on D34, DHT11 runs from 3V3, D26 LOW runs the pump, every check passes', () => {
+  const t = exBench('Smart irrigation: one zone (ESP32)');
+  t.run(0.25, 1e-3); // D26 HIGH: relay off, pump still
+  near(t.V('b30') - t.V('a11'), 2.9 - 1.5 * 0.3, 0.03, 'soil AOUT at 30 % moisture');
+  near(t.V('f28') - t.V('f30'), 3.3, 0.05, 'DHT11 supply from 3V3');
+  for (const type of ['mcuEsp32d', 'modSoil', 'modRelay', 'modDht', 'modOled']) assert.equal(t.check(type).lvl, 'ok', `${type}: ${JSON.stringify(t.check(type).checks)}`);
+  const vOff = t.V('f48') - t.V('f51');
+  t.run(0.75, 1e-3); // D26 LOW: relay on, pump runs
+  assert.ok(t.V('a16') - t.V('a11') < 0.5, 'D26 low');
+  assert.ok(Math.abs(vOff) < 0.1 && t.V('f48') - t.V('f51') > 4.5, `pump volts off ${vOff}, on ${t.V('f48') - t.V('f51')}`);
+  assert.equal(t.check('modRelay').lvl, 'ok');
+});

@@ -343,7 +343,7 @@ export const SPECS = {
   modDht: {
     name: 'Temperature/humidity module (DHT-type, 3-pin)', cat: 'Sensor modules', title: 'DHT22', color: '#1d4fae', h: 40,
     row: ['+', 'OUT', '−'], rails: { '+': 'vcc', '−': 'gnd' },
-    supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.0015]], limits: { vcc: [3.3, 5.5, 6] } },
+    supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.0015]], limits: { vcc: [3.3, 5.5, 6] }, brown: 2.9 },
     io: { maxIn: 'rel', pulls: { OUT: [10e3, 'vcc'] } },
     variants: { 'DHT22 (AM2302)': {}, 'DHT11': { title: 'DHT11', supply: { limits: { vcc: [3.0, 5.5, 6] } } } },
     blurb: 'Single-wire data with the 10 kΩ pull-up already on the module.',
@@ -351,7 +351,7 @@ export const SPECS = {
   modDhtBare: {
     name: 'Temperature/humidity sensor (DHT22-type, 4-pin)', cat: 'Sensor modules', title: 'DHT22', color: '#f2f2f0', dark: true, h: 44,
     row: ['VCC', 'DATA', 'NC', 'GND'], rails: { VCC: 'vcc', GND: 'gnd' },
-    supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.0015]], limits: { vcc: [3.3, 5.5, 6] } },
+    supply: { nominal: { vcc: 5 }, logic: 'vcc', load: [['vcc', 0.0015]], limits: { vcc: [3.3, 5.5, 6] }, brown: 2.9 },
     io: { maxIn: 'rel', skip: ['NC'] }, needsHigh: { DATA: 'DATA idles low: the bare sensor needs a 4.7–10 kΩ pull-up from DATA to VCC.' },
     blurb: 'The bare sensor: add a 4.7–10 kΩ pull-up from DATA to VCC.',
   },
