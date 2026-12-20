@@ -43,7 +43,7 @@ Keep it dependency-free unless the user asks otherwise.
 
 ## UI
 - Minimal, neutral theme with light/dark tokens in `css/style.css` (`:root` and `[data-theme="dark"]`). One accent colour.
-  All buttons, selects and inputs share `--h` height and `--r` radius (cards use `--r-card`, inner pills `--r-in`; motion uses `--ease`). Group action buttons with `.group`; choices use
+  All buttons, selects and inputs share `--h` height and `--r` radius; buttons are filled `--btn` (a shade darker than cards, so they read as clickable) (cards use `--r-card`, inner pills `--r-in`; motion uses `--ease`). Group action buttons with `.group`; choices use
   `segmented()` (`.seg`: neutral track, raised pill for the selected option). On/off uses `toggleBtn(..., led)` with an
   indicator dot. Don't use the accent for chrome: no blue borders, fills or focus rings (focus uses `--focus`); the accent is only
   for board highlights. Physical things (wires, LEDs, scope traces) keep their real colours.

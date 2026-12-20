@@ -5,6 +5,7 @@
   --accent: #2563eb; --accent-weak: #e8efff; --accent-text: #1d4ed8;
   --danger: #dc2626; --danger-weak: #fdecec;
   --canvas: #e9e9eb; --ro: #f4f4f5; --ro-text: #18181b;
+  --btn: #efeff1; --btn-hover: #e4e4e7; --btn-active: #dadade;
   --sel: #e7e7ea; --seg-bg: #f1f1f3; --seg-on: #ffffff; --focus: #a1a1aa;
   --knob: #fbfbfc; --knob-edge: #c9c9cf; --led-off: #d4d4d8; --led-on: #22a559;
   --glass: rgba(248, 248, 250, .7); --glass-strong: rgba(250, 250, 252, .88); --glass-edge: rgba(0, 0, 0, .09);
@@ -21,6 +22,7 @@
   --accent: #5b8cff; --accent-weak: #1c2742; --accent-text: #a9c1ff;
   --danger: #f26d6d; --danger-weak: #3a1d1f;
   --canvas: #111113; --ro: #0e0e10; --ro-text: #ececef;
+  --btn: #232328; --btn-hover: #2c2c32; --btn-active: #35353c;
   --sel: #2a2a30; --seg-bg: #121215; --seg-on: #2e2e35; --focus: #6b6b75;
   --knob: #2c2c32; --knob-edge: #4a4a52; --led-off: #3a3a40; --led-on: #3fca6b;
   --glass: rgba(42, 42, 48, .62); --glass-strong: rgba(34, 34, 40, .9); --glass-edge: rgba(255, 255, 255, .1);
@@ -37,11 +39,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 button, select, input { font: inherit; color: var(--text); }
 button {
   height: var(--h); padding: 0 12px; min-width: var(--h);
-  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r);
+  background: var(--btn); border: 1px solid var(--line-strong); border-radius: var(--r);
   font-weight: 500; cursor: pointer; white-space: nowrap; transition: background .16s var(--ease), border-color .16s var(--ease), color .16s var(--ease), transform .1s var(--ease);
 }
-button:hover { background: var(--hover); }
-button:active { background: var(--line); }
+button:hover { background: var(--btn-hover); }
+button:active { background: var(--btn-active); }
 button:not(:disabled):active { transform: scale(.97); }
 .group > button:active, .seg > button:active { transform: none; }
 button:focus-visible, select:focus-visible, .dial:focus-visible, .selector:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -56,7 +58,7 @@ button.withicon { display: inline-flex; align-items: center; gap: 6px; padding: 
 button.withicon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 button.withicon svg .thin { stroke-width: 1.1; }
 button:disabled { color: var(--muted); opacity: .5; cursor: default; }
-button:disabled:hover { background: var(--surface); }
+button:disabled:hover { background: var(--btn); }
 button.flat { background: none; border-color: transparent; }
 button.flat:hover { background: var(--sel); }
 select, input[type=text], input[type=search] {
@@ -87,7 +89,7 @@ input[type=checkbox] { width: 14px; height: 14px; accent-color: var(--text); mar
 /* on/off with an indicator lamp */
 .tog { display: inline-flex; align-items: center; gap: 7px; }
 .tog .led { width: 6px; height: 6px; border-radius: 50%; background: var(--led-off); flex: none; transition: background .12s, box-shadow .12s; }
-.tog.on { background: var(--surface); }
+.tog.on { background: var(--btn); }
 .tog.on .led { background: var(--led, var(--led-on)); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--led, var(--led-on)) 22%, transparent); }
 
 /* rotary knob: label, dial, typeable value */
@@ -184,7 +186,7 @@ body:has(#stack:not([hidden])) .dock-tip { display: none; }
 .pm-chev { width: 10px; height: 10px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease); }
 .pm-btn.open .pm-chev { transform: rotate(180deg); }
 .pm-btn.hov:hover, .pm-btn.hov.open { transform: scale(1.04); box-shadow: 0 4px 14px #0000001f; }
-.pm-btn.open { background: var(--hover); }
+.pm-btn.open { background: var(--btn-hover); }
 .pm-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px #00000033; }
 .pop { position: fixed; z-index: 30; overflow: auto; padding: 5px; max-width: calc(100vw - 16px); }
 .pop-b { column-gap: 6px; }
