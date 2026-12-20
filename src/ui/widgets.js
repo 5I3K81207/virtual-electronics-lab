@@ -217,6 +217,28 @@ export function waveIcon(kind) {
 // menus); otherwise on click. `swatch(value)` adds a colour dot. `get` may return null to show `placeholder` (action menus).
 let openPop = null;
 const CHEV = '<svg viewBox="0 0 10 10" class="pm-chev"><path d="M2.5 3.8L5 6.3L7.5 3.8"/></svg>';
+// Dock-style magnification for a vertical list: each row's content grows with closeness to the pointer (rows in other
+// columns are left alone), so gliding down the list sends a wave through it. Rows are positioned by their own boxes, which
+// never move: only their content is transformed (CSS reads --w, 0…1).
+export function waveList(box, sel, reach = 62) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let raf = 0, last = null;
+  const apply = () => {
+    raf = 0; const e = last;
+    for (const r of box.querySelectorAll(sel)) {
+      const b = r.getBoundingClientRect();
+      const inCol = e && e.clientX >= b.left - 4 && e.clientX <= b.right + 4;
+      const d = inCol ? Math.abs(e.clientY - (b.top + b.height / 2)) / reach : 1;
+      const w = d < 1 ? Math.cos((d * Math.PI) / 2) ** 2 : 0;
+      if (w > 0.005) r.style.setProperty('--w', w.toFixed(3)); else r.style.removeProperty('--w');
+    }
+  };
+  const kick = (e) => { last = e; if (!raf) raf = requestAnimationFrame(apply); };
+  box.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') kick(e); });
+  box.addEventListener('pointerleave', () => kick(null));
+  box.addEventListener('scroll', () => last && kick(last), { passive: true });
+}
+
 export function popMenu(o) {
   const { items, get, set, placeholder = '', hover = false, title, swatch, colWidth = 0 } = o;
   const dot = swatch ? h('span', { class: 'pm-dot' }) : null, lbl = h('span', { class: 'pm-l' });
@@ -272,7 +294,7 @@ export function popMenu(o) {
     const body = h('div', { class: 'pop-b' }, ...secs.filter((x) => x.childNodes.length));
     if (cols > 1) { body.style.columnCount = cols; body.style.width = cols * colWidth + 'px'; }
     pop = h('div', { class: 'pop glass-pop', role: 'listbox', onpointerenter: () => clearTimeout(closeT), onpointerleave: () => hover && (closeT = setTimeout(close, 320)) }, body);
-    document.body.append(pop);
+    document.body.append(pop); waveList(pop, '.pop-row');
     pop.style.minWidth = Math.max(btn.offsetWidth, colWidth && cols === 1 ? colWidth : 0) + 'px';
     openPop = close; btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
     // follow the button while its panel settles (the inspector slides in), then stay put

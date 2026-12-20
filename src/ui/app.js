@@ -3,7 +3,7 @@ import { BoardView, WIRE_RGB } from './board.js';
 import { Scope } from './scope.js';
 import { buildFG, buildPSU, buildDMM } from './panels.js';
 import { CircuitWindow } from './circuit.js';
-import { h, knob, popMenu } from './widgets.js';
+import { h, knob, popMenu, waveList } from './widgets.js';
 import { PARTS, GROUPS, defaultProps, resolveProps, pinLabels } from '../board/parts.js';
 import { buildCircuit, defaultInstruments, partPins } from '../sim/netlist.js';
 import { Recorder } from '../sim/recorder.js';
@@ -284,6 +284,7 @@ class App {
   // the tile listing that group's parts under type sub-headings. The search tile (or "/") searches every part.
   buildDock() {
     const dock = document.getElementById('dock'), stack = document.getElementById('stack');
+    waveList(stack, '.part-row');
     const byCat = {};
     for (const [type, def] of Object.entries(PARTS)) (byCat[def.cat] ||= []).push([type, def]);
     for (const c in byCat) byCat[c].sort((a, b) => a[1].name.localeCompare(b[1].name, undefined, { numeric: true }));
@@ -310,7 +311,7 @@ class App {
       const b = h('button', { class: 'part-row' + (this.placing?.type === type ? ' on' : ''), title: def.info || def.name, 'data-type': type, onclick: () => {
         this.placing?.type === type ? this.stopPlacing() : this.startPlacing(type);
         close(true);
-      } }, ...nameParts(def.name));
+      } }, h('span', { class: 'pr-t' }, ...nameParts(def.name)));
       return b;
     };
     const nameParts = (name) => { // "Nano-type board (ATmega328P)" → name, then the bracket muted

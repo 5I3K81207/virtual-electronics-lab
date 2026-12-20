@@ -55,7 +55,7 @@ Keep it dependency-free unless the user asks otherwise.
 
 ## UI
 - Minimal, neutral theme with light/dark tokens in `css/style.css` (`:root` and `[data-theme="dark"]`). One accent colour.
-  All buttons, selects and inputs share `--h` height and `--r` radius; buttons are filled `--btn` (a shade darker than cards, so they read as clickable) (cards use `--r-card`, inner pills `--r-in`; motion uses `--ease`). Group action buttons with `.group`; choices use
+  All buttons, selects and inputs share `--h` height and `--r` radius; buttons are filled `--btn` (a visibly darker grey than the cards, so they read as clickable; selected `.on` buttons use `--btn-active`) (cards use `--r-card`, inner pills `--r-in`; motion uses `--ease`). Group action buttons with `.group`; choices use
   `segmented()` (`.seg`: neutral track, raised pill for the selected option). On/off uses `toggleBtn(..., led)` with an
   indicator dot. Don't use the accent for chrome: no blue borders, fills or focus rings (focus uses `--focus`); the accent is only
   for board highlights. Physical things (wires, LEDs, scope traces) keep their real colours.
@@ -66,6 +66,9 @@ Keep it dependency-free unless the user asks otherwise.
 - No native `<select>`: lists of choices use `popMenu()` (widgets.js), a button that opens a glass pop-out panel like the dock's
   stacks (sub-headings with `{ head }`, colour dots with `swatch`, `hover: true` for toolbar menus that open on hover).
   Every pop-out surface (dock stacks, advanced settings, menus) shares the `.glass-pop` look and the `pop` animation.
+  Dropdown buttons (`.pm-btn`) rise 3 px with the `--lift` shadow on hover and while open, echoing the dock; keep it that subtle.
+  Rows in open menus and dock stacks swell with closeness to the pointer (`waveList(box, sel)` in widgets.js sets `--w` on each row;
+  CSS scales only the row's content, so rows never reflow). A new pop-out list should call it too.
 - Controls fire a bubbling `ctl` event after a change, so a panel can refresh dependent controls (e.g. trigger level range).
 - Layout: instruments on top (in `.rack`: cards stretch to a shared top and bottom edge on wide screens), breadboard below.
   The inspector (`#props`) floats over the board's top right while placing or editing; otherwise it is the experiment-notes pill

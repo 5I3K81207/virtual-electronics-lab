@@ -5,7 +5,8 @@
   --accent: #2563eb; --accent-weak: #e8efff; --accent-text: #1d4ed8;
   --danger: #dc2626; --danger-weak: #fdecec;
   --canvas: #e9e9eb; --ro: #f4f4f5; --ro-text: #18181b;
-  --btn: #efeff1; --btn-hover: #e4e4e7; --btn-active: #dadade;
+  --btn: #e3e3e7; --btn-hover: #d8d8dd; --btn-active: #cdcdd3;
+  --lift: 0 8px 16px -6px #00000059, 0 2px 4px #0000001a;
   --sel: #e7e7ea; --seg-bg: #f1f1f3; --seg-on: #ffffff; --focus: #a1a1aa;
   --knob: #fbfbfc; --knob-edge: #c9c9cf; --led-off: #d4d4d8; --led-on: #22a559;
   --glass: rgba(248, 248, 250, .7); --glass-strong: rgba(250, 250, 252, .88); --glass-edge: rgba(0, 0, 0, .09);
@@ -22,7 +23,8 @@
   --accent: #5b8cff; --accent-weak: #1c2742; --accent-text: #a9c1ff;
   --danger: #f26d6d; --danger-weak: #3a1d1f;
   --canvas: #111113; --ro: #0e0e10; --ro-text: #ececef;
-  --btn: #232328; --btn-hover: #2c2c32; --btn-active: #35353c;
+  --btn: #111114; --btn-hover: #0b0b0d; --btn-active: #060607;
+  --lift: 0 8px 18px -6px #000000cc, 0 2px 4px #00000066;
   --sel: #2a2a30; --seg-bg: #121215; --seg-on: #2e2e35; --focus: #6b6b75;
   --knob: #2c2c32; --knob-edge: #4a4a52; --led-off: #3a3a40; --led-on: #3fca6b;
   --glass: rgba(42, 42, 48, .62); --glass-strong: rgba(34, 34, 40, .9); --glass-edge: rgba(255, 255, 255, .1);
@@ -48,7 +50,7 @@ button:not(:disabled):active { transform: scale(.97); }
 .group > button:active, .seg > button:active { transform: none; }
 button:focus-visible, select:focus-visible, .dial:focus-visible, .selector:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 input:focus, select:focus { outline: none; border-color: var(--focus); }
-button.on { background: var(--sel); }
+button.on { background: var(--btn-active); }
 button.danger { color: var(--danger); }
 button.danger:hover { background: var(--danger-weak); border-color: var(--danger); }
 button.icon { width: var(--h); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -186,7 +188,9 @@ body:has(#stack:not([hidden])) .dock-tip { display: none; }
 .pm-btn.ph .pm-l { font-weight: 500; }
 .pm-chev { width: 10px; height: 10px; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s var(--ease); }
 .pm-btn.open .pm-chev { transform: rotate(180deg); }
-.pm-btn.hov:hover, .pm-btn.hov.open { transform: scale(1.04); box-shadow: 0 4px 14px #0000001f; }
+/* dropdowns rise a little on hover and stay raised while open, like the dock tiles */
+.pm-btn:not(:disabled):hover, .pm-btn.open { transform: translateY(-3px); box-shadow: var(--lift); }
+@media (prefers-reduced-motion: reduce) { .pm-btn:not(:disabled):hover, .pm-btn.open { transform: none; } }
 .pm-btn.open { background: var(--btn-hover); }
 .pm-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px #00000033; }
 .pop { position: fixed; z-index: 30; overflow: auto; padding: 5px; max-width: calc(100vw - 16px); }
@@ -198,6 +202,11 @@ body:has(#stack:not([hidden])) .dock-tip { display: none; }
 .pop-row:hover, .pop-row:focus-visible { background: var(--sel); outline: none; }
 .pop-row:active { transform: none; }
 .pop-row.on { font-weight: 600; }
+/* menu and stack rows swell with closeness to the pointer, like the dock (waveList in widgets.js sets --w) */
+.pop-row > *, .part-row > .pr-t { display: inline-block; transform-origin: left center; transition: transform .16s var(--ease);
+  transform: translateX(calc(var(--w, 0) * 5px)) scale(calc(1 + var(--w, 0) * .09)); }
+.part-row > .pr-t { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.pop, #stack { overflow-x: hidden; }
 .pop-row.on::after { content: ''; width: 9px; height: 5px; margin: -3px 0 0 auto; padding-left: 0; border: solid var(--text); border-width: 0 0 1.6px 1.6px; transform: rotate(-45deg); flex: none; }
 #props .pm-btn { width: 100%; }
 
