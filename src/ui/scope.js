@@ -4,6 +4,7 @@ import { formatValue, seq125 } from '../sim/units.js';
 
 const VDIVS = seq125(1e-3, 100);
 const TDIVS = seq125(1e-7, 1);
+const ROLLS = [0.5, 1, 2, 5, 10, 20]; // roll speed, divisions per second of real time
 const DIV = 36, NX = 10, NY = 8, W = DIV * NX, H = DIV * NY;
 const COL = ['#f2d94e', '#4ed6f2'], MATH = '#c9a3ff', CURSOR = '#e5e7eb';
 const GRID = '#24262b', TICK = '#3a3d44';
@@ -35,15 +36,18 @@ export class Scope {
     root.append(
       h('div', { class: 'screen' }, cardHeader('Oscilloscope',
           keep(toggleBtn('Run', () => S.run, (v) => (S.run = v), true)),
-          h('button', { onclick: () => { S.run = true; T.mode = 'single'; this.armed = true; this.refresh(); }, title: 'Capture one triggered sweep' }, 'Single'),
+          h('button', { onclick: () => { S.run = true; S.hmode = 'sweep'; T.mode = 'single'; this.armed = true; this.refresh(); }, title: 'Capture one triggered sweep' }, 'Single'),
           h('button', { onclick: () => this.autoset(), title: 'Fit the signals on screen and trigger on them' }, 'Autoset')),
         this.canvas, this.meas),
       h('div', { class: 'ctl' },
         chBlock(0), chBlock(1),
-        blk([h('span', { class: 'blk-t' }, 'Horizontal')],
+        blk([h('span', { class: 'blk-t' }, 'Horizontal'),
+          keep(segmented([['roll', 'Roll', 'The trace scrolls right to left as it is measured; fast signals run in slow motion so you can watch them'],
+            ['sweep', 'Sweep', 'Triggered sweeps in real time: a repeating signal stands still on the screen']], () => S.hmode, (v) => (S.hmode = v)))],
           h('div', { class: 'knobs' },
             keep(knob({ label: 'Time/div', list: TDIVS, get: () => S.tdiv, set: (v) => (S.tdiv = v), unit: 's' })),
-            keep(knob({ label: 'Position', min: -5, max: 5, step: 0.1, def: 0, bipolar: true, get: () => S.hpos, set: (v) => (S.hpos = v), fmt: (v) => v.toFixed(1) + ' div' })))),
+            keep(knob({ label: 'Speed', list: ROLLS, get: () => S.roll, set: (v) => (S.roll = v), enabled: () => this.rolling(), fmt: (v) => v + ' div/s' })),
+            keep(knob({ label: 'Position', min: -5, max: 5, step: 0.1, def: 0, bipolar: true, get: () => S.hpos, set: (v) => (S.hpos = v), enabled: () => !this.rolling(), fmt: (v) => v.toFixed(1) + ' div' })))),
         blk([h('span', { class: 'blk-t' }, 'Trigger'),
           keep(segmented([['auto', 'Auto', 'Free-runs when there is no trigger'], ['normal', 'Norm', 'Waits for a trigger'], ['single', 'Single', 'One sweep, then stop']], () => T.mode, (v) => { T.mode = v; this.armed = v === 'single'; }))],
           h('div', { class: 'trig' },
@@ -63,9 +67,15 @@ export class Scope {
     root.addEventListener('ctl', () => this.refresh());
   }
   refresh() { this.refreshers.forEach((r) => r.refresh && r.refresh()); }
+  rolling() { return this.S.hmode === 'roll' && !this.S.xy; }
+  // Simulated seconds per real second. Roll mode scrolls at S.roll div/s, so a fast signal runs in slow motion;
+  // never faster than real time. Sweep mode and a stopped display run in real time.
+  timeScale() { const S = this.S; return S.run && this.rolling() ? Math.min(1, S.roll * S.tdiv) : 1; }
 
   // ---------- acquisition ----------
-  // Three ways of showing the signal, picked like a digital bench scope does:
+  // Roll mode (the default) always scrolls: the newest sample is at the right edge and the trace moves left,
+  // with the simulation slowed (timeScale) so it moves at S.roll div/s. In sweep mode the display is picked
+  // like a digital bench scope does:
   //  • ROLL  (auto trigger, ≥ 100 ms/div): the trace scrolls in from the right as it is measured.
   //  • sweep (one screen takes longer than ~0.12 s of real time): after each trigger the trace draws
   //    across the screen with a beam dot, and the previous sweep stays dimmed ahead of the beam.
@@ -78,9 +88,11 @@ export class Scope {
     const key = [Hs, pre, S.trig.src, S.trig.level, S.trig.slope, S.trig.mode, S.xy].join();
     if (key !== this.key) { this.key = key; this.sw = null; this.prev = null; this.armedAt = rec.tEnd; }
     const rate = Math.max(this.app.simRate || 1, 1e-6);
-    if (S.trig.mode === 'auto' && S.tdiv >= 0.1 && !S.xy) { // roll
+    if (this.rolling() || (S.trig.mode === 'auto' && S.tdiv >= 0.1 && !S.xy)) { // roll
       this.sw = null; this.prev = null;
-      this.trace = this.capture(rec.tEnd - Hs, Hs, false); this.trace.roll = true; this.status = 'ROLL'; return;
+      this.trace = this.capture(rec.tEnd - Hs, Hs, false); this.trace.roll = true;
+      const k = this.timeScale();
+      this.status = k < 0.999 ? `ROLL  slow motion 1:${formatSlow(1 / k)}` : 'ROLL'; return;
     }
     if (Hs / rate > 0.12 && !S.xy) return this.sweep(Hs, pre);
     this.sw = null; this.prev = null; this.fast(Hs, pre);
@@ -207,7 +219,7 @@ export class Scope {
     // markers
     g.font = '11px ui-monospace, Menlo, monospace';
     S.ch.forEach((c, k) => { if (!c.on || S.xy) return; const y = yOf(0, k); g.fillStyle = COL[k]; g.fillText(`${k + 1}▶`, 2, Math.max(10, Math.min(H - 2, y + 4))); });
-    if (!S.xy) {
+    if (!S.xy && !tr?.roll) { // trigger level and position mean nothing while rolling
       const ty = yOf(S.trig.level, S.trig.src); g.fillStyle = COL[S.trig.src];
       g.fillText('◀T', W - 20, Math.max(10, Math.min(H - 2, ty + 4)));
       const tx = W / 2 + S.hpos * DIV; g.fillStyle = CURSOR; g.fillText('▼', tx - 4, 10);
@@ -333,4 +345,9 @@ export class Scope {
     if (s) this.S.trig.level = parseFloat(((s.mx + s.mn) / 2).toPrecision(3));
     this.refresh();
   }
+}
+
+function formatSlow(n) { // 1500 → "1500", 25000 → "25k", 2.5e6 → "2.5M"
+  const r = (x) => String(+x.toPrecision(2));
+  return n >= 1e6 ? r(n / 1e6) + 'M' : n >= 1e4 ? r(n / 1e3) + 'k' : String(Math.round(n));
 }

@@ -10,7 +10,7 @@ export function defaultInstruments() {
     psu: { ch1: { v: 5, i: 0.5 }, ch2: { v: 5, i: 0.5 }, mode: 'indep', on: true },
     scope: {
       ch: [{ on: true, vdiv: 2, pos: 0, coupling: 'DC' }, { on: true, vdiv: 2, pos: 0, coupling: 'DC' }],
-      tdiv: 2e-4, hpos: 0, trig: { src: 0, level: 0, slope: 'rise', mode: 'auto' },
+      tdiv: 2e-4, hpos: 0, hmode: 'roll', roll: 2, trig: { src: 0, level: 0, slope: 'rise', mode: 'auto' },
       run: true, xy: false, math: false, cursor: 'off', cur: { x1: -2, x2: 2, y1: 1, y2: -1 }, measure: true,
     },
     dmm: { mode: 'DCV', fuseOk: true, range: 1000 },

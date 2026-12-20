@@ -31,8 +31,10 @@ Keep it dependency-free unless the user asks otherwise.
 - `src/ui/circuit.js`: the floating "Circuit diagram" window (close / collapse / maximise, drag, resize, zoom and pan). While docked
   at the left it sets `board.leftPad` and the workspace's `--inset` so the board, dock and zoom buttons centre on the free space.
 - `src/ui/app.js`: state, undo, simulation loop (time step from scope time/div and generator frequency, 10 ms frame budget).
-  The loop runs in real time (`lag` carries the remainder between frames); don't make it run ahead to fill a sweep.
-- `src/ui/scope.js`: `acquire()` picks roll (Auto, ≥ 100 ms/div), live sweep (`sweep()`: a screen takes > 0.12 s of real time;
+  The loop runs at `scope.timeScale()` simulated seconds per real second (`lag` carries the remainder between frames): real time,
+  or slow motion while the scope rolls. Never faster than real time; don't make it run ahead to fill a sweep.
+- `src/ui/scope.js`: Horizontal mode `S.hmode` is 'roll' (default: the trace scrolls right to left at `S.roll` div/s, and the
+  whole simulation slows to match, shown as "slow motion 1:N") or 'sweep'. In sweep mode `acquire()` picks roll (Auto, ≥ 100 ms/div), live sweep (`sweep()`: a screen takes > 0.12 s of real time;
   `live` is the sweep in progress, `prev` the last complete one) or fast (`fast()`: newest complete triggered screen).
   Measurements use `trace`, the last complete screen. Afterglow redraws the screens of the last 150 ms (`glow`), not a fading canvas.
 
