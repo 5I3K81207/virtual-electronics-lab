@@ -5,7 +5,7 @@ import { buildFG, buildPSU, buildDMM } from './panels.js';
 import { CircuitWindow } from './circuit.js';
 import { h, knob, popMenu } from './widgets.js';
 import { PARTS, GROUPS, defaultProps, resolveProps, pinLabels } from '../board/parts.js';
-import { buildCircuit, defaultInstruments } from '../sim/netlist.js';
+import { buildCircuit, defaultInstruments, partPins } from '../sim/netlist.js';
 import { Recorder } from '../sim/recorder.js';
 import { EXAMPLES, EXAMPLE_GROUPS } from '../examples.js';
 import { exampleState, newId } from '../state.js';
@@ -37,6 +37,8 @@ const DOCK_GLYPHS = {
   'Integrated circuits': '<rect x="10" y="6" width="12" height="20" rx="1.5"/><path d="M14 6A2 2 0 0 0 18 6M6 10H10M6 14H10M6 18H10M6 22H10M22 10H26M22 14H26M22 18H26M22 22H26"/>',
   'Sensors & outputs': '<circle cx="16" cy="13" r="7"/><path d="M13 13L16 16L19 13M13.5 20V25H18.5V20M14 27.5H18"/>',
   'Meters': '<path d="M5 22A11 11 0 0 1 27 22M16 22L22 13M8.5 16.5L10 17.5M16 11V12.8M23.5 16.5L22 17.5"/><circle cx="16" cy="22" r="1.6"/>',
+  'Microcontrollers': '<rect x="5" y="9" width="22" height="14" rx="2"/><rect x="12.5" y="12.5" width="7" height="7" rx="1"/><path d="M2.5 14H5M2.5 18H5M8 6V9M12 6V9M16 6V9M20 6V9M24 6V9M8 23V26M12 23V26M16 23V26M20 23V26M24 23V26"/>',
+  'Modules': '<rect x="6" y="5" width="20" height="16" rx="2"/><circle cx="12" cy="13" r="3.5"/><circle cx="20" cy="13" r="3.5"/><path d="M10 21V27M14 21V27M18 21V27M22 21V27"/>',
   search: '<circle cx="14" cy="14" r="6.5"/><path d="M19 19L25.5 25.5"/>',
   settings: '<path d="M6 10H17M23 10H26M6 22H9M15 22H26"/><circle cx="20" cy="10" r="3"/><circle cx="12" cy="22" r="3"/>',
   default: '<rect x="8" y="8" width="16" height="16" rx="3"/>',
@@ -147,7 +149,8 @@ class App {
   setProp(part, key, value, quiet = false) {
     part.props[key] = value;
     const live = this.net?.partEls[part.id]?.els.live;
-    if (live) live(resolveProps(part.type, part.props)); else if (!quiet) this.rebuild();
+    const handled = live ? live(resolveProps(part.type, part.props)) !== false : false; // live() returns false to ask for a rebuild
+    if (!handled && !quiet) this.rebuild();
     if (quiet) return;
     this.board.renderParts(); this.save();
     if (this.sel?.id === part.id) { if (PARTS[part.type].props.find((q) => q.key === key)?.kind === 'range') this.syncPropInputs(part); else this.renderProps(); }
@@ -160,6 +163,11 @@ class App {
   rebuild() {
     this.net = buildCircuit(this.state, this.inst);
     this.applySolver();
+    this.pinAt = {}; // hole → "part pin" for the hover tooltip (board headers have dozens of pins)
+    for (const part of this.state.parts) {
+      const labels = pinLabels(part.type, part.props), name = PARTS[part.type].name.replace(/ \(.*\)$/, '');
+      if (labels.length > 3) partPins(part).forEach((hole, i) => hole && (this.pinAt[hole] = `${name} · ${labels[i]}`));
+    }
     this.invalid = new Set(this.net.invalid);
     this.recorder.clear();
     this.reverseCaps = new Set();
@@ -224,7 +232,7 @@ class App {
     }
     if (persist) { this.save(); if (this.sel) this.renderProps(); }
     if (dirty) this.board.renderParts();
-    this.updatePinVoltages(); this.circuit.update();
+    this.updatePinVoltages(); this.renderChecks(); this.circuit.update();
     const c = this.net.circuit;
     const bad = this.invalid.size ? `<span class="bad">${this.invalid.size} part(s) off the board</span>` : '';
     const perf = this.cfg.perf ? `<span>${Math.round(this.fps || 0)} fps · ${this.stepsPerFrame || 0} steps/frame · ${(this.frameMs || 0).toFixed(1)} ms</span>` : '';
@@ -251,7 +259,8 @@ class App {
     const node = this.net.nodeOfHole(hole);
     const v = this.net.circuit.v(node);
     const j = JACK_BY_NAME[hole];
-    tip.textContent = `${j ? j.group + ' ' + j.label : hole}  ${node === 0 ? 'earth (0 V)' : formatValue(v, 'V', 4)}`;
+    const pin = this.pinAt?.[hole];
+    tip.textContent = `${j ? j.group + ' ' + j.label : hole}${pin ? '  ' + pin : ''}  ${node === 0 ? 'earth (0 V)' : formatValue(v, 'V', 4)}`;
     const r = document.getElementById('workspace').getBoundingClientRect();
     tip.style.left = e.clientX - r.left + 14 + 'px'; tip.style.top = e.clientY - r.top + 14 + 'px'; tip.hidden = false;
   }
@@ -299,12 +308,22 @@ class App {
       const b = h('button', { class: 'part-row' + (this.placing?.type === type ? ' on' : ''), title: def.info || def.name, 'data-type': type, onclick: () => {
         this.placing?.type === type ? this.stopPlacing() : this.startPlacing(type);
         close(true);
-      } }, def.name);
+      } }, ...nameParts(def.name));
       return b;
     };
-    const cols = (el) => { // 1–3 columns of about 11 lines each
-      const lines = el.querySelectorAll('.part-row, .sub-h').length, n = Math.max(1, Math.min(3, Math.ceil(lines / 11)));
-      el.style.columnCount = n; el.style.width = n * 206 + 'px'; return el;
+    const nameParts = (name) => { // "Nano-type board (ATmega328P)" → name, then the bracket muted
+      const i = name.indexOf(' ('); return i < 0 ? [name] : [name.slice(0, i), h('span', { class: 'pr-s' }, name.slice(i))];
+    };
+    const cols = (el) => { // 1–3 columns of about 11 lines each; sections stay whole, so drop columns they would leave empty
+      const secs = [...el.children].map((s) => s.querySelectorAll('.part-row, .sub-h').length), lines = secs.reduce((a, b) => a + b, 0);
+      let n = Math.max(1, Math.min(3, Math.ceil(lines / 11)));
+      const cap = Math.max(...secs, Math.ceil(lines / n));
+      let used = secs.length ? 1 : 0, fill = 0;
+      for (const k of secs) { if (fill && fill + k > cap) { used++; fill = 0; } fill += k; }
+      n = Math.max(1, Math.min(n, used));
+      const longest = Math.max(0, ...[...el.querySelectorAll('.part-row')].map((r) => r.textContent.length));
+      const w = Math.round(Math.min(290, Math.max(206, longest * 6.2 + 24)));
+      el.style.columnCount = n; el.style.width = n * w + 'px'; return el;
     };
     const section = (cat, list, showHead) => h('div', { class: 'sub' }, showHead ? h('div', { class: 'sub-h' }, cat) : null, ...list.map(([t, d]) => row(t, d)));
     const groupBody = (title) => {
@@ -442,6 +461,11 @@ class App {
         const right = pr.unit ? h('span', {}, pr.unit) : null;
         el.append(h('div', { class: 'field' }, h('label', {}, h('span', {}, pr.label), right), input));
       }
+      if (def.checks && pins) {
+        this.checkEl = h('ul', { class: 'checks' }); this.checkKey = null;
+        el.append(h('div', { class: 'sect' }, 'Connection check'), this.checkEl);
+        this.renderChecks();
+      } else this.checkEl = null;
       if (pins) {
         const labels = pinLabels(part.type, part.props);
         this.pinSpans = labels.map(() => h('span', {}, '—'));
@@ -468,7 +492,14 @@ class App {
   updatePinVoltages() {
     if (this.sel?.kind !== 'part' || !this.pinSpans) return;
     const pe = this.net?.partEls[this.sel.id]; if (!pe) return;
-    pe.nodes.forEach((n, i) => { if (this.pinSpans[i]) this.pinSpans[i].textContent = formatValue(this.net.circuit.v(n), 'V', 4); });
+    pe.nodes.forEach((n, i) => { if (this.pinSpans[i]) { const v = this.net.circuit.v(n); this.pinSpans[i].textContent = formatValue(Math.abs(v) < 1e-6 ? 0 : v, 'V', 4); } });
+  }
+  renderChecks() { // the selected part's connection check (microcontrollers and modules), refreshed with the readouts
+    if (!this.checkEl || this.sel?.kind !== 'part') return;
+    const part = this.state.parts.find((p) => p.id === this.sel.id), list = part?.sim?.checks;
+    if (!list) { this.checkEl.replaceChildren(h('li', { class: 'off' }, 'Checking…')); return; }
+    const key = JSON.stringify(list); if (key === this.checkKey) return; this.checkKey = key;
+    this.checkEl.replaceChildren(...list.map(([lvl, text]) => h('li', { class: lvl }, text)));
   }
   syncPropInputs() { (this.propKnobs || []).forEach((k) => k.refresh()); }
 

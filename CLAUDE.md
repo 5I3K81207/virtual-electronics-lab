@@ -19,6 +19,16 @@ Keep it dependency-free unless the user asks otherwise.
   live readouts (~5×/s); `knob` names the range prop the mouse wheel turns; `dbl(props)` is the double-click action;
   `momentary` names a bool prop held true while pressed. `cat` must be one of `CATEGORIES`. Draw with the shared helpers (`module`, `dip`, `to92`, `to220`,
   `axial`, `readout`) so parts stay visually consistent.
+- `src/board/mcu.js`: microcontroller boards, chips, single-board computers and modules (`SPECS`, merged into `PARTS` by
+  `mcuParts()`, categories `MCU_CATEGORIES`). No firmware runs: a spec describes pins (`rows` for two-row boards, `row` for modules,
+  `dip`), `rails` (pin label → rail), `supply` (USB, diodes, `regs` → `LDO`, quiescent `load`, `limits`), `io` (levels, drive, pulls,
+  5 V-tolerant pins) and optional `behave(ctx, h)` for module behaviour. `buildPart` returns els with `check()` → `part.sim`
+  (`{on, lvl, checks}`), shown as the inspector's "Connection check" and the board's status LED and badge (`checks: true` in the
+  part entry). Real modules use "-type" names. Pins without a connection leak 10 MΩ to the part's GND, and the part's GND is
+  earthed through 1 Ω on USB (the host is earthed) or 1 MΩ otherwise, so a floating board stays well conditioned.
+  `els.live(props)` may return false to ask for a full rebuild (e.g. a model or power change).
+- `LDO` (elements.js) only sources current; its error voltage is limited like a diode junction, and in current limit its slope is
+  floored (chord step). `PinDrive` is a logic output: f·V(rail) behind R, current drawn from the rail, f = null for high-Z.
 - TTL chips are specs in `CHIPS` (parts.js) run by the generic `Digital` element: inputs read the previous step,
   `fn(I, S)` returns outputs by pin number, state `S` holds numbers only. Edges are ignored for 3 steps after power-up.
 - Behavioural devices with state (thyristors, relay, UJT, fuse, 555) change state in `accept()`, so the change applies
@@ -26,7 +36,7 @@ Keep it dependency-free unless the user asks otherwise.
 - `src/ui/schematic.js`: `buildSchematic(state, inst)` turns the breadboard into a schematic SVG. It computes nets with its own
   union-find (never call `net.nodeOfHole` here: it would add circuit nodes). Symbols live in `SYM` (two-terminal symbols are drawn
   horizontally with pins at (0,0) and (60,0)); `symbolFor(type, p)` maps a part type to one, unknown types fall back to a labelled `box`.
-  A new part type should get a symbol there and a designator in `PREFIX`. Layout: columns by BFS from the sources, orthogonal routing
+  A new part type should get a symbol there and a designator in `PREFIX` (mcu.js parts carry `sch` and draw as a labelled box). Layout: columns by BFS from the sources, orthogonal routing
   in the channels between columns, net-label tags for supply rails and pins it cannot reach.
 - `src/ui/circuit.js`: the floating "Circuit diagram" window (close / collapse / maximise, drag, resize, zoom and pan). While docked
   at the left it sets `board.leftPad` and the workspace's `--inset` so the board, dock and zoom buttons centre on the free space.

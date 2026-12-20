@@ -14,6 +14,7 @@
 import * as E from '../sim/elements.js';
 import { DIODES, LEDS, zenerModel, ZENER_VOLTAGES, BJTS, OPAMPS, MOSFETS, JFETS, THYRISTORS, DIAC, UJT, REGULATORS } from '../sim/models.js';
 import { P } from './geometry.js';
+import { mcuParts, MCU_CATEGORIES } from './mcu.js';
 import { formatValue, parseValue } from '../sim/units.js';
 
 const pin = (dx, dy, label) => ({ dx, dy, label });
@@ -917,6 +918,9 @@ for (const [num, chip] of Object.entries(CHIPS)) {
   };
 }
 
+// ---------- microcontrollers, single-board computers and modules (mcu.js) ----------
+Object.assign(PARTS, mcuParts());
+
 // ---------- build helpers ----------
 function bjt(c, n, m) {
   const els = [c.add(new E.BJT(n[0], n[1], n[2], m))];
@@ -967,7 +971,7 @@ export function pinLabels(type, props) {
 
 export const CATEGORIES = ['Sources', 'Resistors & capacitors', 'Inductors & transformers', 'Switches & protection',
   'Diodes', 'Bipolar transistors', 'FETs & IGBT', 'Thyristors & triggers', 'Op-amps & timers', 'Voltage regulators',
-  'Logic gates', 'Flip-flops & counters', 'Decoders & arithmetic', 'Sensors', 'Optoelectronics', 'Output devices', 'Meters'];
+  'Logic gates', 'Flip-flops & counters', 'Decoders & arithmetic', 'Sensors', 'Optoelectronics', 'Output devices', 'Meters', ...MCU_CATEGORIES];
 // Top-level palette panels: [title, categories shown as sub-headings inside].
 export const GROUPS = [
   ['Sources & passives', ['Sources', 'Resistors & capacitors', 'Inductors & transformers']],
@@ -976,4 +980,6 @@ export const GROUPS = [
   ['Integrated circuits', ['Op-amps & timers', 'Voltage regulators', 'Logic gates', 'Flip-flops & counters', 'Decoders & arithmetic']],
   ['Sensors & outputs', ['Sensors', 'Optoelectronics', 'Output devices']],
   ['Meters', ['Meters']],
+  ['Microcontrollers', ['Microcontroller boards', 'Microcontroller chips', 'Single-board computers']],
+  ['Modules', ['Sensor modules', 'Comms & storage modules', 'Displays, input & power modules']],
 ];

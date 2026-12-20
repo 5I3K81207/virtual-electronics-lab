@@ -535,3 +535,117 @@ test('three-phase example: two wattmeters sum to 3·Vph²/R', () => {
   while (c.t < 0.04) c.step(2e-5); ws.forEach((w) => w.read()); while (c.t < 0.14) c.step(2e-5);
   near(ws[0].read().prod + ws[1].read().prod, 3 * (24 / Math.sqrt(3)) ** 2 / 100, 0.06, 'W1 + W2');
 });
+
+// ---------- microcontrollers and modules (src/board/mcu.js) ----------
+import { holePos } from '../src/board/geometry.js';
+import { defaultInstruments } from '../src/sim/netlist.js';
+
+// A bench with parts at holes (pin at the part's origin) and wires; the generator is off.
+function mbench(parts, wires = [], instMut) {
+  const inst = defaultInstruments(); inst.fg.on = false; instMut?.(inst);
+  const state = {
+    parts: parts.map(([type, at, props], i) => { const q = holePos(at); return { id: 'p' + i, type, gx: q.gx, gy: q.gy, rot: 0, props: { ...defaultProps(type), ...props } }; }),
+    wires: wires.map(([a, b], i) => ({ id: 'w' + i, a, b, color: 'red' })),
+  };
+  for (const p of state.parts) for (const hh of partPins(p)) assert.ok(hh, `${p.type} has a pin off the board`);
+  const net = buildCircuit(state, inst), c = net.circuit;
+  return { net, c, check: (i) => net.partEls['p' + i].els.check(), v: (hole) => c.v(net.nodeOfHole(hole)), run: (t, dt = 1e-5) => { while (c.t < t) c.step(dt); } };
+}
+const texts = (r) => r.checks.map((e) => e[1]).join(' | ');
+
+test('LDO: regulates, drops out at Vin − drop, never sinks current back into its input', () => {
+  const mk = (vin, hold) => {
+    const c = new Circuit(), a = c.newNode(), o = c.newNode();
+    c.add(new E.NortonSource(a, 0, 0.01, () => vin));
+    const reg = c.add(new E.LDO(a, o, 0, { v: 5, drop: 1, imax: 1 }));
+    if (hold) c.add(new E.NortonSource(o, 0, 10, () => hold)); else c.add(new E.Resistor(o, 0, 100));
+    c.finalize(); for (let k = 0; k < 100; k++) c.step(1e-4);
+    return { c, a, o, reg };
+  };
+  const r = mk(9); near(r.c.v(r.o), 5, 0.06, '9 V in → 5 V'); near(r.reg.i, 0.05, 0.001, '50 mA into 100 Ω');
+  const d = mk(5.5); near(d.c.v(d.o), 4.5, 0.08, 'dropout: 5.5 − 1 V');
+  const b = mk(0, 5); assert.ok(Math.abs(b.reg.i) < 1e-6, 'no reverse current'); near(b.c.v(b.o), 5, 0.01, 'output held by the other source');
+});
+
+test('PinDrive: Thevenin source f·Vrail behind R, current drawn from the rail', () => {
+  const c = new Circuit(), rail = c.newNode(), pin = c.newNode();
+  c.add(new E.NortonSource(rail, 0, 1e-3, () => 5));
+  const d = c.add(new E.PinDrive(rail, pin, 0, 25, () => 1)); c.add(new E.Resistor(pin, 0, 475));
+  c.finalize(); c.step(1e-5);
+  near(c.v(pin), 4.75, 0.002, '5 V · 475 / 500'); near(d.current(c), 0.01, 1e-4, '10 mA sourced');
+});
+
+test('Nano-type on USB: test pin HIGH into 330 Ω gives V5·330/(330 + 25 Ω), check passes', () => {
+  // Nano at c10: D13 = c10, GND = c23, 5V = c21. Resistor a6–a10, its far end wired to GND.
+  const b = mbench([['mcuNano', 'c10', { testPin: 'D13', pattern: 'HIGH' }], ['resistor', 'a6', { R: '330' }]], [['b6', 'a23']]);
+  b.run(2e-3);
+  const v5 = b.v('a21') - b.v('a23'), vd = b.v('a10') - b.v('a23');
+  assert.ok(v5 > 4.8 && v5 < 5.05, `5 V rail after the USB diode: ${v5}`);
+  near(vd, v5 * 330 / 355, 0.02, 'D13');
+  const r = b.check(0); assert.equal(r.lvl, 'ok', texts(r)); assert.ok(r.on);
+});
+
+test('3.3 V board: 5 V on a GPIO is flagged; the 5 V rail is not', () => {
+  // 30-pin ESP32 at a10: VIN a10, GND a11, D13 a12. Bench +5 V onto D13, its ground to GND.
+  const b = mbench([['mcuEsp32d', 'a10']], [['5V+', 'b12'], ['5V-', 'b11']]);
+  b.run(1e-3);
+  const r = b.check(0); assert.equal(r.lvl, 'bad'); assert.match(texts(r), /D13 at 5\.0\d V.*3\.3 V pin/);
+  assert.doesNotMatch(texts(r), /VIN at/);
+});
+
+test('ultrasonic ranger: Echo stays high 58 µs per cm after a Trig pulse', () => {
+  // Nano test pin D2 (g20) blinks at 10 Hz into Trig; the ranger runs from the Nano's 5V pin.
+  const b = mbench([['mcuNano', 'c10', { testPin: 'D2', pattern: 'Blink 10 Hz' }], ['modSonar', 'a40', { cm: 20 }]],
+    [['b21', 'b40'], ['h20', 'b41'], ['b23', 'b43']]);
+  let high = 0; const dt = 2e-6;
+  while (b.c.t < 0.06) { b.c.step(dt); if (b.v('b42') - b.v('b43') > 2.5) high += dt; }
+  near(high, 20 * 58e-6, 1e-5, 'echo width');
+});
+
+test('40-pin SBC fed 4.5 V on its 5 V pins reports under-voltage', () => {
+  const b = mbench([['sbc40', 'e10', { usb: false }]], [['P1+', 'a10'], ['P1-', 'a12']], (inst) => { inst.psu.ch1.v = 4.5; inst.psu.ch1.i = 3; });
+  b.run(2e-3);
+  const r = b.check(0); assert.equal(r.lvl, 'warn'); assert.match(texts(r), /Under-voltage/);
+  near(b.v('j11') - b.v('a12'), 3.3, 0.06, '3V3 pin (pin 1) still regulated');
+});
+
+test('level shifter: LV1 high → HV1 at HV; LV1 grounded → HV1 pulled low through the MOSFET', () => {
+  // Shifter at c30: HV1 c30, HV c32, GND c33 (top); LV1 g30, LV g32, GND g33 (bottom).
+  const wires = [['5V+', 'a32'], ['5V-', 'a33'], ['P1+', 'j32'], ['P1-', 'j33']];
+  const set = (inst) => { inst.psu.ch1.v = 3.3; };
+  const hi = mbench([['modShifter', 'c30']], wires, set); hi.run(1e-3);
+  near(hi.v('a30') - hi.v('a33'), 5, 0.01, 'HV1 idle'); near(hi.v('j30') - hi.v('j33'), 3.3, 0.01, 'LV1 idle');
+  const lo = mbench([['modShifter', 'c30']], [...wires, ['j30', 'i33']], set); lo.run(1e-3);
+  assert.ok(lo.v('a30') - lo.v('a33') < 0.3, `HV1 follows LV1 low: ${lo.v('a30') - lo.v('a33')}`);
+});
+
+test('relay module (active LOW): IN to GND closes COM–NO', () => {
+  // Relay at a40: VCC a40, GND a41, IN a42, NO a44, COM a45, NC a46. COM fed from +5 V, 10 kΩ from NO to GND.
+  const wires = [['5V+', 'b40'], ['5V-', 'b41'], ['c45', 'c40'], ['e48', 'e41']];
+  const on = mbench([['modRelay', 'a40'], ['resistor', 'd44', { R: '10k' }]], [...wires, ['b42', 'c41']]); on.run(2e-3);
+  near(on.v('b44') - on.v('b41'), 5, 0.01, 'NO energised'); assert.match(texts(on.check(0)), /energised/);
+  const off = mbench([['modRelay', 'a40'], ['resistor', 'd44', { R: '10k' }]], wires); off.run(2e-3);
+  assert.ok(off.v('b44') - off.v('b41') < 0.01, 'NO open when IN is high');
+});
+
+test('ACS712-type: OUT = VCC/2 + 185 mV/A × current through IP+ → IP−', () => {
+  // ACS at a50: IP+ a50, IP− a51, VCC a53, OUT a54, GND a55. 1 V across 1 Ω + 1.2 mΩ shunt.
+  const b = mbench([['modAcs712', 'a50'], ['resistor', 'h20', { R: '1' }]],
+    [['P1+', 'b50'], ['b51', 'g20'], ['i24', 'P1-'], ['5V+', 'b53'], ['5V-', 'b55']], (inst) => { inst.psu.ch1.v = 1; inst.psu.ch1.i = 3; });
+  b.run(1e-3);
+  const I = 1 / 1.0012;
+  near(b.v('b54') - b.v('b55'), 2.5 + 0.185 * I, 0.003, 'OUT');
+});
+
+test('every microcontroller and module builds, simulates and reports a check', () => {
+  const types = Object.keys(PARTS).filter((t) => PARTS[t].checks);
+  assert.ok(types.length >= 50, `${types.length} parts`);
+  for (const t of types) {
+    const pins = PARTS[t].pins, span = Math.max(...pins.map((q) => q.dy));
+    const at = span ? 'abcde'[Math.max(3, 10 - span) - 3] + '2' : 'a2';
+    const b = mbench([[t, at]]); b.run(1e-3, 2e-5);
+    for (let k = 0; k < b.c.x.length; k++) assert.ok(isFinite(b.c.x[k]), `${t}: unknown ${k} is ${b.c.x[k]}`);
+    const r = b.check(0); assert.ok(Array.isArray(r.checks) && r.checks.length, `${t}: no check`);
+    if (PARTS[t].props.some((q) => q.key === 'usb')) assert.ok(r.on, `${t} should run from USB: ${texts(r)}`);
+  }
+});

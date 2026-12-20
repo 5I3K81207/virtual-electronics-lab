@@ -427,6 +427,72 @@ export class Regulator {
   current(c) { return c.ib(this); }
 }
 
+// Onboard low-dropout regulator. It only sources current: Vout follows min(v, Vin − drop) (smoothed) through gm
+// (0.05 Ω), saturating at imax, so a rail that is already held up from elsewhere (USB, an external 5 V) is not
+// pulled down and nothing flows backwards into the input. i = current from in to out.
+// Convergence: the off side is an exponential tail (softplus) whose error voltage is step-limited near and below zero,
+// like a diode's junction limiting; in current limit the Jacobian slope is floored (a chord step: the converged point is
+// unchanged) so an unloaded output does not leap to imax/gmin.
+const softplus = (x, s) => (x > 30 * s ? [x, 1] : x < -30 * s ? [s * Math.exp(x / s), Math.exp(x / s)] : [s * Math.log1p(Math.exp(x / s)), 1 / (1 + Math.exp(-x / s))]);
+export class LDO {
+  constructor(inN, outN, gnd, { v, drop = 1, imax = 1, iq = 0, gm = 20 }) {
+    Object.assign(this, { inN, outN, gnd, v, drop, imax, iq, gm }); this.nonlinear = true;
+    this.i = 0; this.iNow = 0; this.eLast = 0; this.eAcc = 0;
+  }
+  stamp(c) {
+    const { inN, outN, gnd, gm, imax } = this, vg = c.v(gnd), vin = c.v(inN) - vg;
+    const [spA, dA] = softplus(vin - this.drop - this.v, 0.05);
+    const target = vin - this.drop - spA;                 // smooth min(v, vin − drop)
+    let e = target - (c.v(outN) - vg);
+    // junction-style limiting of the error voltage on the exponential (off) side, width S = 2 mV
+    const el = this.eLast, S = 0.002, e0 = e;
+    if (e > el && el < 0) {
+      if (el < -20 * S) e = Math.min(e, -2 * S);                    // from fully off: step to the edge of the tail
+      else if (e > el + 2 * S) e = el + S * Math.log1p((e - el) / S);
+    } else if (e < el && e < 0 && el > -20 * S) {
+      e = el >= 0 ? -S * Math.log1p(-e / S) : el - S * Math.log1p((el - e) / S);
+    }
+    if (e !== e0) c.limited = true;
+    this.eLast = e;
+    const vout = target - e;                               // the output voltage this linearisation is taken at
+    const [k, dk] = softplus(e, S);
+    const y = gm * k, i = (y * imax) / (y + imax);
+    const di = Math.max(((imax * imax) / ((y + imax) * (y + imax))) * gm * dk, Math.min(gm, imax / 0.5) * dk);
+    const gIn = di * (1 - dA), gOut = -di, gG = -(gIn + gOut);
+    const Ieq = i - gIn * vin - gOut * vout;              // voltages relative to gnd
+    c.row(inN, Ieq, [inN, gIn, outN, gOut, gnd, gG]);
+    c.row(outN, -Ieq, [inN, -gIn, outN, -gOut, gnd, -gG]);
+    this.iNow = i;
+    c.G(outN, gnd, 1e-4); // feedback divider: keeps an unloaded output defined
+    // quiescent current: iq above 2 V, ohmic below (linearised, so a floating input settles instead of drifting)
+    if (this.iq) {
+      const gq = vin < 2 ? this.iq / 2 : 0, iq = vin < 2 ? vin * gq : this.iq;
+      c.row(inN, iq - gq * vin, [inN, gq, gnd, -gq]); c.row(gnd, -(iq - gq * vin), [inN, -gq, gnd, gq]);
+    }
+  }
+  accept() { this.i = this.iNow; this.eAcc = this.eLast; }
+  reject() { this.eLast = this.eAcc; }
+}
+
+// Logic output pin: Thevenin source f·(V(hi) − V(lo)) behind R, drawn from the hi rail and returned to lo, so the current
+// it sources or sinks shows up on the board's supply. getF(c) → 0…1, or null for high impedance (input / unpowered).
+export class PinDrive {
+  constructor(hi, pin, lo, R, getF) { Object.assign(this, { hi, pin, lo, R, getF }); this.f = null; }
+  stamp(c) {
+    const f = (this.f = this.getF(c));
+    if (f === null || f === undefined) return;
+    const G = 1 / this.R;
+    if (f > 0) c.G(this.hi, this.pin, G * f);
+    if (f < 1) c.G(this.pin, this.lo, G * (1 - f));
+  }
+  // current out of the pin into the outside circuit (positive = sourcing)
+  current(c) {
+    const f = this.f; if (f === null || f === undefined) return 0;
+    const G = 1 / this.R;
+    return G * f * (c.v(this.hi) - c.v(this.pin)) - G * (1 - f) * (c.v(this.pin) - c.v(this.lo));
+  }
+}
+
 // 555 timer. Internal 5k-5k-5k divider sets CV = 2/3 VCC. Comparators read the previous step:
 // RESET low → Q=0; TRIG < CV/2 → Q=1; THR > CV → Q=0. OUT ≈ VCC−1.7 V high, 0.1 V low; DISCH shorts when Q=0.
 export class Timer555 {

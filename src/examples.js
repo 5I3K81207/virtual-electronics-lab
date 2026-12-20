@@ -109,6 +109,13 @@ export const EXAMPLES = {
     inst: { scope: { tdiv: 0.1, vdiv: [2, 2], trig: { src: 0, level: 2.5 } } },
   },
 
+  'Microcontroller: blink an LED': {
+    note: 'A Nano-type board on USB power. Its test pin D13 blinks at 1 Hz (select the board to change the pin or pattern) and drives a red LED through 330 Ω to GND. No program runs: the board only drives its test pin, so you can check the wiring. The connection check in the inspector flags overloads, 5 V on 3.3 V pins and missing power. CH1 = D13.',
+    parts: [P('mcuNano', 'c10', 0, { testPin: 'D13', pattern: 'Blink 1 Hz' }), P('resistor', 'a6', 0, { R: '330' }), P('led', 'b6', 0, { color: 'red' })],
+    wires: [W('a7', 't-7', 'black'), W('a23', 't-23', 'black'), W('CH1', 'b10', 'yellow'), W('CH1G', 't-26', 'black')],
+    inst: { scope: { tdiv: 0.2, vdiv: [2, 2], trig: { src: 0, level: 2.5 } } },
+  },
+
   '7805 voltage regulator': {
     note: 'Supply CH1 → 7805 → 100 Ω load. The output holds 5.00 V for any input above about 7 V; below that the regulator drops out (output ≈ input − 2 V). Turn the supply from 5 V to 15 V; the multimeter reads the output.',
     parts: [P('reg78', 'b20', 0, { V: '5' }), P('resistor', 'd22', 0, { R: '100' })],
@@ -170,5 +177,6 @@ export const EXAMPLE_GROUPS = [
   ['Amplifiers & filters', ['Common-emitter amplifier', 'Inverting op-amp amplifier (gain −10)',
     'Non-inverting op-amp amplifier (gain 11)', 'RC low-pass filter (frequency response)']],
   ['Digital & timing', ['NAND gate truth table', '4-bit binary counter (74x93)', '555 astable (LED flasher)']],
+  ['Microcontrollers', ['Microcontroller: blink an LED']],
   ['Power & measurement', ['7805 voltage regulator', 'MOSFET lamp switch', 'Wheatstone bridge', 'Three-phase star load (two-wattmeter method)']],
 ];

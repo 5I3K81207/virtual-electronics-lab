@@ -175,6 +175,10 @@ function symbolFor(type, p) {
     case 'ammeter': case 'acammeter': return { s: SYM.meter('A') };
     case 'galvanometer': return { s: SYM.meter('G') };
     default:
+      if (PARTS[type]?.sch) { // microcontrollers and modules: power on top, GND below, header rows left and right
+        const d = PARTS[type], sc = d.sch;
+        return { s: box(sc.title, sc, named(d.pins.map((q) => q.label))) };
+      }
       if (type.startsWith('ttl')) { // DIP box: VCC on top, GND at the bottom, the rest by pin number
         const def = PARTS[type], n = def.pins.length, m = (def.info || '').match(/VCC \(\+5 V\) = pin (\d+), GND = pin (\d+)/);
         const vcc = m ? +m[1] - 1 : n - 1, gnd = m ? +m[2] - 1 : n / 2 - 1;
